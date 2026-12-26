@@ -74,6 +74,27 @@ test("a right note counts only after the wrong key is released", () => {
   assert.equal(practice.next, 1);
 });
 
+test("a wrong key released during a pause does not block the music", () => {
+  const practice = start(SCALE);
+  practice.press(61);
+  practice.pause();
+  practice.release(61);
+  practice.play();
+  strike(practice, 60);
+  assert.equal(practice.next, 1);
+});
+
+test("a right note still held counts on resuming, once the wrong key was released during the pause", () => {
+  const practice = start(SCALE);
+  practice.press(61);
+  practice.press(60);
+  practice.pause();
+  practice.release(61);
+  assert.equal(practice.next, 0);
+  practice.play();
+  assert.equal(practice.next, 1);
+});
+
 test("a chord needs all its notes", () => {
   const practice = start([[0, 60], [0, 64], [1, 62]]);
   practice.press(60);

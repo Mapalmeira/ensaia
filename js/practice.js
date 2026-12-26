@@ -138,6 +138,7 @@ export class Practice {
       this.countIn();
     }
     this.playing = true;
+    if (this.phase === LEARN) this.checkStep();
   }
 
   pause() {
@@ -263,7 +264,8 @@ export class Practice {
 
   release(pitch) {
     this.pressed.delete(pitch);
-    if (this.phase === LEARN && this.playing && this.wrongKeys.delete(pitch)) this.checkStep();
+    // a key released during a pause is no longer down either, but the music moves on only when it resumes
+    if (this.phase === LEARN && this.wrongKeys.delete(pitch) && this.playing) this.checkStep();
   }
 
   pressLearn(pitch) {
