@@ -1,0 +1,257 @@
+// Tests of the practice rules. Run with: node --test tests/*.test.mjs
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { LEARN, PERFORM, PLAY, Practice } from "../js/practice.js";
+
+const FRAME = 0.02; // s
+
+/** A piece in 4/4 at 60 quarters per minute, so that one quarter lasts one second. notes: [onset, pitch, hand]. */
+function piece(notes, measureCount = 2) {
+  return {
+    notes: notes.map(([onset, pitch, hand = "R"]) => ({ ids: [`${onset}-${pitch}`], onset, offset: onset + 1, pitch, hand, finger: "" })),
+    measures: Array.from({ length: measureCount }, (_, i) => ({ start: i * 4, length: 4 })),
+    tempos: [{ at: 0, bpm: 60 }],
+    end: measureCount * 4,
+  };
+}
+
+const SCALE = [[0, 60], [1, 62], [2, 64], [3, 65], [4, 67], [5, 69], [6, 71], [7, 72]];
+
+function start(notes, options, measureCount) {
+  const practice = new Practice(piece(notes, measureCount), { mode: "train", sectionSize: 1, ...options });
+  practice.play();
+  return practice;
+}
+
+function run(practice, seconds) {
+  for (let t = 0; t < seconds; t += FRAME) practice.tick(FRAME);
+}
+
+function strike(practice, pitch) {
+  const verdict = practice.press(pitch);
+  practice.release(pitch);
+  return verdict;
+}
+
+/** Plays every note of the current section in time, from the count-in on, except the pitches in `skip`. */
+function performSection(practice, skip = []) {
+  const { sectionIndex, section, steps } = practice;
+  const pending = steps.slice(section.from, section.to);
+  while (practice.playing && practice.phase === PERFORM && practice.sectionIndex === sectionIndex && !practice.rest) {
+    practice.tick(FRAME);
+    if (pending.length && practice.position >= pending[0].onset) {
+      for (const pitch of pending.shift().keys.keys()) if (!skip.includes(pitch)) strike(practice, pitch);
+    }
+  }
+}
+
+function learnSection(practice) {
+  for (const { keys } of practice.steps.slice(practice.section.from, practice.section.to)) {
+    for (const pitch of keys.keys()) strike(practice, pitch);
+  }
+  while (practice.playing && practice.phase === LEARN) practice.tick(FRAME);
+}
+
+test("learning waits at a note until it is played", () => {
+  const practice = start(SCALE);
+  strike(practice, 60);
+  run(practice, 5);
+  assert.equal(practice.position, 1);
+});
+
+test("a wrong key does not move the music on", () => {
+  const practice = start(SCALE);
+  assert.equal(strike(practice, 61), "wrong");
+  assert.equal(practice.next, 0);
+});
+
+test("a right note counts only after the wrong key is released", () => {
+  const practice = start(SCALE);
+  practice.press(61);
+  practice.press(60);
+  assert.equal(practice.next, 0);
+  practice.release(61);
+  assert.equal(practice.next, 1);
+});
+
+test("a chord needs all its notes", () => {
+  const practice = start([[0, 60], [0, 64], [1, 62]]);
+  practice.press(60);
+  assert.equal(practice.next, 0);
+  practice.press(64);
+  assert.equal(practice.next, 1);
+});
+
+test("notes of a chord struck far apart do not add up", () => {
+  const practice = start([[0, 60], [0, 64], [1, 62]]);
+  strike(practice, 60);
+  run(practice, 1);
+  strike(practice, 64);
+  assert.equal(practice.next, 0);
+});
+
+test("a repeated note must be struck again", () => {
+  const practice = start([[0, 60], [1, 60]]);
+  practice.press(60);
+  run(practice, 3);
+  assert.equal(practice.next, 1);
+});
+
+test("a learned section is repeated in time after a count-in", () => {
+  const practice = start(SCALE);
+  learnSection(practice);
+  assert.equal(practice.phase, PERFORM);
+  assert.equal(practice.sectionIndex, 0);
+  assert.equal(practice.countdown, 3);
+});
+
+test("a section performed well leads to the next one", () => {
+  const practice = start(SCALE);
+  learnSection(practice);
+  performSection(practice);
+  assert.deepEqual([...practice.passed], [0]);
+  assert.equal(practice.phase, LEARN);
+  assert.equal(practice.sectionIndex, 1);
+});
+
+test("errors within the limit are forgiven", () => {
+  const practice = start(SCALE, { allowedErrors: 0.25 });
+  learnSection(practice);
+  performSection(practice, [62]);
+  assert.equal(practice.sectionIndex, 1);
+});
+
+test("too many errors return to the start of the same section", () => {
+  const practice = start(SCALE, { allowedErrors: 0.25 });
+  learnSection(practice);
+  performSection(practice, [60, 62, 64]);
+  run(practice, 2);
+  assert.equal(practice.phase, LEARN);
+  assert.equal(practice.sectionIndex, 0);
+  assert.equal(practice.next, 0);
+});
+
+test("extra notes count as errors when the music does not wait", () => {
+  const practice = start(SCALE);
+  learnSection(practice);
+  while (practice.position < 0.5) practice.tick(FRAME);
+  const { errors } = practice;
+  assert.equal(strike(practice, 90), "wrong");
+  assert.equal(practice.errors, errors + 1);
+});
+
+test("the last section ends the piece", () => {
+  const practice = start(SCALE.slice(0, 4), {}, 1);
+  learnSection(practice);
+  performSection(practice);
+  assert.equal(practice.finished, true);
+  assert.equal(practice.playing, false);
+});
+
+test("sections without notes are skipped", () => {
+  const practice = start([[0, 60], [8, 62]], {}, 3);
+  learnSection(practice);
+  performSection(practice);
+  assert.equal(practice.sectionIndex, 2);
+});
+
+test("only the chosen hand is required", () => {
+  const practice = start([[0, 60, "R"], [0, 40, "L"], [1, 62, "R"]], { hands: "R" });
+  strike(practice, 60);
+  assert.equal(practice.next, 1);
+});
+
+test("training moves to the section that contains the position", () => {
+  const practice = start(SCALE);
+  practice.goTo(6.3);
+  assert.equal(practice.sectionIndex, 1);
+  assert.equal(practice.position, 4);
+});
+
+test("a piece opened to play through has a current section", () => {
+  const practice = new Practice(piece(SCALE), { mode: "play" });
+  assert.equal(practice.sectionIndex, 0);
+});
+
+test("a hand without notes leaves nothing to play", () => {
+  const practice = start(SCALE, { hands: "L" });
+  assert.equal(practice.playing, false);
+  assert.deepEqual(practice.targets(), []);
+});
+
+test("the count-in goes from 3 to 0 and then disappears", () => {
+  const practice = start(SCALE, { mode: "play" });
+  const shown = [];
+  for (let t = 0; t < 5; t += FRAME) {
+    if (shown.at(-1) !== practice.countdown) shown.push(practice.countdown);
+    practice.tick(FRAME);
+  }
+  assert.deepEqual(shown, [3, 2, 1, 0, null]);
+});
+
+for (const speed of [0.25, 0.5, 1]) {
+  test(`the count-in lasts four seconds at speed ${speed}`, () => {
+    const practice = start(SCALE, { mode: "play", speed });
+    let seconds = 0;
+    for (; practice.countdown !== null; seconds += FRAME) practice.tick(FRAME);
+    assert.ok(Math.abs(seconds - 4) < 2 * FRAME, `${seconds} s`);
+  });
+}
+
+test("changing the speed during the count-in does not change its length", () => {
+  const practice = start(SCALE, { mode: "play" });
+  run(practice, 2);
+  practice.configure({ speed: 0.25 });
+  run(practice, 1.5);
+  assert.equal(practice.countdown, 0);
+  run(practice, 0.6);
+  assert.equal(practice.countdown, null);
+});
+
+test("the music follows the tempo marks of the score", () => {
+  const score = { ...piece(SCALE), tempos: [{ at: 0, bpm: 60 }, { at: 4, bpm: 120 }] };
+  const practice = new Practice(score, { mode: "play" });
+  practice.play();
+  const pace = () => {
+    const { position } = practice;
+    run(practice, 0.5);
+    return Math.round((practice.position - position) * 10) / 10;
+  };
+  while (practice.position < 1) practice.tick(FRAME);
+  assert.equal(pace(), 0.5);
+  while (practice.position < 5) practice.tick(FRAME);
+  assert.equal(pace(), 1);
+});
+
+test("the count-in takes the tempo of the section that follows", () => {
+  const score = { ...piece(SCALE), tempos: [{ at: 0, bpm: 60 }, { at: 4, bpm: 120 }] };
+  const practice = new Practice(score, { mode: "play" });
+  practice.goTo(4);
+  practice.play();
+  assert.equal(practice.tempo, 120);
+});
+
+test("speed scales the pace of the music", () => {
+  const practice = start(SCALE, { mode: "play", speed: 0.5 });
+  const before = practice.position;
+  run(practice, 2);
+  assert.ok(Math.abs(practice.position - before - 1) < 0.05);
+});
+
+test("a paused piece does not move", () => {
+  const practice = start(SCALE, { mode: "play" });
+  practice.pause();
+  const { position } = practice;
+  run(practice, 1);
+  assert.equal(practice.position, position);
+});
+
+test("playing through does not mark notes as missed for someone who only watches", () => {
+  const marks = [];
+  const practice = new Practice(piece(SCALE), { mode: "play" }, { onMark: (_, state) => marks.push(state) });
+  practice.play();
+  run(practice, 14);
+  assert.equal(practice.phase, PLAY);
+  assert.equal(practice.finished, true);
+  assert.deepEqual(marks, []);
+});

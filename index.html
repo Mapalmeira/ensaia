@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10244a">
+  <title>Ensaia</title>
+  <meta name="description" content="Practise a MusicXML score with a piano connected by USB.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2310244a'/><path d='M3 3h3v10H3zM7 3h2v10H7zM10 3h3v10h-3z' fill='white'/></svg>">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <svg class="patterns" aria-hidden="true">
+    <pattern id="left-hand-stripes" width="110" height="110" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect class="stripe-dark" width="110" height="110"/><rect class="stripe-light" width="48" height="110"/>
+    </pattern>
+  </svg>
+
+  <header>
+    <div class="piece">
+      <input type="file" id="file" accept=".musicxml,.xml,.mxl" class="visually-hidden">
+      <label class="icon" for="file" id="open" title="Open score">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V5h6l2 3h10v11z"/></svg><span class="visually-hidden">Open score</span>
+      </label>
+      <div class="names">
+        <h1 id="title">Ensaia</h1>
+        <p><strong id="headline"></strong> <span id="detail"></span></p>
+        <p id="announcement" class="visually-hidden" role="status"></p>
+      </div>
+    </div>
+
+    <div class="transport">
+      <button type="button" class="icon" id="previous" aria-label="Previous section" title="Previous section"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M19 5v14L8 12z"/><path d="M5 5v14"/></svg></button>
+      <button type="button" id="toggle" aria-label="Start"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="M8 4.5v15l12-7.5z"/><path class="pause-icon" d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+      <button type="button" class="icon" id="next" aria-label="Next section" title="Next section"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M5 5v14l11-7z"/><path d="M19 5v14"/></svg></button>
+    </div>
+
+    <form id="settings">
+      <div class="controls">
+        <fieldset>
+          <legend>Mode</legend>
+          <div class="segments">
+            <label><input type="radio" name="mode" value="play" checked><span>Play through</span></label>
+            <label><input type="radio" name="mode" value="train"><span>Train</span></label>
+          </div>
+        </fieldset>
+        <label class="field"><span class="name">Speed</span>
+          <input type="range" name="speed" min="25" max="100" step="5" value="100">
+          <output id="speed-value"></output>
+        </label>
+        <fieldset>
+          <legend>Hands</legend>
+          <div class="segments">
+            <label><input type="radio" name="hands" value="L"><span><i class="sample hand-L"></i>Left</span></label>
+            <label><input type="radio" name="hands" value="both" checked><span>Both</span></label>
+            <label><input type="radio" name="hands" value="R"><span><i class="sample hand-R"></i>Right</span></label>
+          </div>
+        </fieldset>
+        <label class="field training" hidden><span class="name">Section</span>
+          <select name="sectionSize">
+            <option value="1">1 bar</option><option value="2">2 bars</option><option value="4" selected>4 bars</option><option value="8">8 bars</option>
+          </select>
+        </label>
+        <label class="field training" hidden><span class="name">Errors allowed</span>
+          <select name="allowedErrors"><option value="0.1">10%</option><option value="0.2" selected>20%</option><option value="0.3">30%</option></select>
+        </label>
+      </div>
+      <div class="connection">
+        <span id="piano" role="status" hidden></span>
+        <button type="button" id="connect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM9 5v14M15 5v14M7.5 5v8h3V5M13.5 5v8h3V5"/></svg>Connect piano</button>
+      </div>
+    </form>
+
+    <div class="actions">
+      <button type="button" class="icon" id="fullscreen" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+      <button type="button" class="icon" id="menu" aria-label="Settings" aria-controls="settings" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h10M19 7h2M3 17h2M11 17h10"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+    </div>
+    <nav id="map" aria-label="Sections"></nav>
+  </header>
+
+  <main>
+    <section id="empty">
+      <h2>What are you practising today?</h2>
+      <label class="primary" for="file">Open a score</label>
+      <p>or drop a MusicXML file here (.musicxml, .xml or .mxl). It stays on this device.</p>
+      <p id="error" role="alert"></p>
+      <footer><a href="https://github.com/Mapalmeira/ensaia">Source code on GitHub</a>, under the AGPLv3 · Engraving by <a href="https://www.verovio.org">Verovio</a></footer>
+    </section>
+    <section id="practice" hidden>
+      <div class="strip" id="strip">
+        <div class="track">
+          <div class="reel">
+            <div class="shade" hidden></div><div class="shade" hidden></div>
+            <div class="approach" hidden></div><div class="entry" hidden></div>
+          </div>
+          <div class="rail"><div class="playhead"></div></div>
+        </div>
+        <div class="signature" aria-hidden="true"></div>
+        <div class="count" id="count" aria-hidden="true"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="keyboard" role="group" aria-label="Piano keyboard"></div>
+</body>
+</html>

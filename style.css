@@ -1,0 +1,293 @@
+/* A navy frame around white paper: the frame holds the controls, and only the music and the keys are bright. */
+:root {
+  --ink: #14213d;
+  --frame: #10244a;
+  --raised: #21396b; /* fields on the frame */
+  --edge: #7f97c6; /* their borders */
+  --on-frame: #ffffff;
+  --quiet: #b9c8e6; /* secondary text on the frame */
+  --accent: #6cb2ff; /* what is chosen or can be started */
+  --muted: #465a7a; /* secondary text on paper */
+  --room: #d5e3f5; /* music outside the current section */
+  --paper: #ffffff;
+  --wait: #5b6575; /* the count-in */
+  --felt: #7a1c33; /* the strip of cloth behind the keys of a piano, also the playhead */
+  /* these four stay apart for every type of colour blindness, and each also has a sign or pattern of its own */
+  --right-hand: #203eb6;
+  --left-hand: #d65d00;
+  --good: #008f8f;
+  --bad: #a11717;
+  color: var(--ink);
+  background: var(--frame);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  margin: 0;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); /* clear of the camera of a phone */
+  overflow: hidden;
+}
+
+:focus-visible, #file:focus-visible + label { outline: 3px solid var(--accent); outline-offset: 2px; }
+button, select, label { font: inherit; }
+button, label[for], .segments span { cursor: pointer; }
+
+/* ---------------------------------------------------------------- frame */
+
+header {
+  position: relative;
+  z-index: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  grid-template-areas: "piece transport actions" "controls controls controls" "map map map";
+  align-items: center;
+  gap: 0 1.5rem;
+  padding: 0.6rem 1rem 0;
+  background: var(--frame);
+  color: var(--on-frame);
+}
+
+.piece { grid-area: piece; display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.names { min-width: 0; }
+.names > * { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+h1 { font-size: 1.15rem; font-weight: 650; line-height: 1.3; }
+.names p { color: var(--quiet); font-size: 0.95rem; line-height: 1.35; }
+.names p strong { color: var(--accent); font-weight: 600; }
+#detail:not(:empty)::before { content: "· "; }
+.names p:not(.visually-hidden):not(:has(strong:not(:empty))) { display: none; }
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--on-frame);
+}
+.icon:hover { background: var(--raised); }
+.icon svg, #connect svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon .solid { fill: currentcolor; }
+.piece .icon { background: var(--raised); }
+.piece .icon:hover { background: var(--accent); color: var(--frame); }
+
+.transport { grid-area: transport; justify-self: center; display: flex; align-items: center; gap: 0.5rem; }
+#toggle { flex: none; width: 3.5rem; height: 3.5rem; padding: 0.95rem; border: 0; border-radius: 50%; background: var(--accent); }
+#toggle:hover { background: var(--on-frame); }
+#toggle svg { display: block; fill: var(--frame); }
+body.playing .play-icon, body:not(.playing) .pause-icon { display: none; }
+
+.actions { grid-area: actions; justify-self: end; display: flex; }
+#menu { display: none; }
+
+/* the parts of the form take places of their own in the frame */
+#settings { display: contents; }
+.controls { grid-area: controls; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1.75rem; padding: 0.6rem 0 0.15rem; }
+.connection { grid-area: actions; display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; min-width: 0; margin-right: 3.25rem; }
+
+fieldset { display: contents; }
+.controls legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.field { display: flex; align-items: center; gap: 0.6rem; color: var(--quiet); }
+
+.segments { display: flex; padding: 3px; border-radius: 999px; background: var(--raised); }
+.segments input { position: absolute; opacity: 0; }
+.segments span { display: flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.95rem; border-radius: 999px; color: var(--on-frame); white-space: nowrap; }
+.segments input:checked + span { background: var(--on-frame); color: var(--frame); font-weight: 600; }
+.segments input:focus-visible + span { outline: 3px solid var(--accent); }
+.sample { width: 0.95rem; height: 0.95rem; border: 1.5px solid var(--on-frame); border-radius: 3px; background: var(--stripes, none) var(--hand); }
+input:checked + span .sample { border-color: var(--frame); }
+
+.controls select { padding: 0.3rem 0.5rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--raised); color: var(--on-frame); }
+output { min-width: 7.2rem; color: var(--on-frame); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+input[type="range"] { width: 10rem; height: 1.75rem; margin: 0; background: none; appearance: none; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--fill, 100%), var(--edge) var(--fill, 100%)); }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--accent) var(--fill, 100%), var(--edge) var(--fill, 100%)); }
+input[type="range"]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--on-frame); appearance: none; }
+input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--on-frame); }
+
+#connect { display: flex; flex: none; align-items: center; gap: 0.5rem; padding: 0.4rem 1rem; border: 1px solid var(--edge); border-radius: 999px; background: none; color: var(--on-frame); }
+#connect:hover { border-color: var(--on-frame); background: var(--raised); }
+#piano { min-width: 0; color: var(--on-frame); line-height: 1.3; }
+#piano:not(.missing)::before { content: "✓ "; color: var(--accent); font-weight: 700; }
+#piano.missing { color: #ffc9a3; text-align: right; }
+
+#map { grid-area: map; display: flex; gap: 3px; margin: 0 -1rem; padding: 0.45rem 1rem 0.55rem; }
+#map button { position: relative; flex: 1; min-width: 0; height: 0.55rem; padding: 0; border: 0; border-radius: 2px; background: var(--edge); }
+#map button::before { content: ""; position: absolute; inset: -0.4rem 0; } /* easier to hit than it looks */
+#map button:hover { background: var(--on-frame); }
+#map button.passed { background: #35c4b5 url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M2 6l3 3 5-6' fill='none' stroke='%2310244a' stroke-width='2.4'/></svg>") center / auto 100% no-repeat; }
+#map button.current { box-shadow: 0 0 0 2px var(--frame), 0 0 0 4px var(--accent); }
+#map button.current:not(.passed) { background: var(--accent); }
+
+body:not(.ready) :is(.transport, .controls, #map) { display: none; }
+body:not(.ready) header { padding-bottom: 0.6rem; }
+
+/* With room to spare, the piece and the piano stand beside both rows of controls instead of only the first. */
+@media (min-width: 2000px) and (min-height: 501px) {
+  header { grid-template-areas: "piece transport actions" "piece controls actions" "map map map"; }
+}
+
+/* ---------------------------------------------------------------- music */
+
+main, #practice { display: flex; flex: 1; flex-direction: column; min-height: 0; background: var(--paper); }
+
+#empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; min-height: 0; padding: 1rem; overflow-y: auto; text-align: center; }
+#empty h2 { margin: 0 0 1.25rem; font-size: clamp(1.4rem, 4vw, 2.2rem); font-weight: 650; }
+#empty p { max-width: 38rem; margin: 1rem auto 0; color: var(--muted); line-height: 1.5; }
+#empty #error { color: var(--bad); font-weight: 600; }
+#empty #error:empty { display: none; }
+#empty footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.875rem; }
+#empty footer a { color: inherit; }
+.primary { display: inline-block; padding: 0.7rem 1.8rem; border-radius: 999px; background: var(--right-hand); color: var(--paper); font-size: 1.1rem; font-weight: 600; }
+.primary:hover { background: var(--frame); }
+body.dropping main { background: var(--room); }
+
+/* Painted after the rest of the page. Anything painted after the moving music becomes a see-through layer over it, which
+   doubles the work of each frame. */
+.strip {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--paper);
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.strip.dragging { cursor: grabbing; }
+/* the background lets Chromium move what it has already painted; without it, every frame is painted again */
+.track { position: absolute; inset: 0; overflow: scroll hidden; scrollbar-width: none; background: var(--paper); }
+.reel { position: absolute; top: 0; bottom: 0; background: var(--paper); }
+.reel .glyphs { position: absolute; width: 0; height: 0; }
+.measure-box, .tint { position: absolute; overflow: visible; color: var(--ink); fill: var(--ink); }
+.shade { position: absolute; top: 0; bottom: 0; background: var(--room); opacity: 0.6; }
+
+.rail { position: absolute; top: 0; bottom: 0; left: 0; pointer-events: none; }
+.playhead { position: sticky; left: var(--playhead); height: 100%; width: 3px; margin-left: -1.5px; background: var(--felt); opacity: 0.55; pointer-events: none; }
+/* the band from the playhead to the first note, which shrinks during the count-in, and the mark on that note */
+.approach { position: absolute; top: 0; bottom: 0; left: 0; width: 1px; transform-origin: left; background: var(--wait); opacity: 0.18; pointer-events: none; }
+.entry { position: absolute; top: 0; bottom: 0; left: 0; width: 4px; margin-left: -2px; background: var(--wait); opacity: 0.85; pointer-events: none; }
+.entry::after { content: ""; position: absolute; top: 0; left: -12px; border: solid transparent; border-width: 18px 14px 0; border-top-color: var(--wait); }
+
+.count { position: absolute; top: 50%; left: var(--playhead); transform: translate(-150%, -50%); color: var(--wait); font-size: clamp(3rem, 16vh, 8rem); font-weight: 700; line-height: 1; pointer-events: none; }
+
+.signature { position: absolute; inset: 0 auto 0 0; visibility: hidden; background: var(--paper); pointer-events: none; }
+.signature::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: 14px; background: linear-gradient(to right, var(--paper), transparent); }
+.signature.visible { visibility: visible; }
+.signature svg { position: relative; display: block; }
+
+.note { transition: none; }
+.note.now, .note.now * { color: var(--hand); fill: var(--hand); stroke: var(--hand); }
+.note.hit, .note.hit * { color: var(--good); fill: var(--good); stroke: var(--good); }
+.note.miss, .note.miss * { color: var(--bad); fill: var(--bad); stroke: var(--bad); }
+/* the notes of the left hand have the stripes of its keys, inside a plain outline that keeps their shape */
+.note.now.hand-L:not(.hit, .miss) .notehead * { fill: url("#left-hand-stripes"); stroke-width: 26px; }
+.patterns { position: absolute; width: 0; height: 0; }
+.stripe-dark { fill: var(--left-hand); }
+.stripe-light { fill: color-mix(in srgb, var(--left-hand) 25%, white); }
+.hand-R { --hand: var(--right-hand); }
+.hand-L { --hand: var(--left-hand); --stripes: repeating-linear-gradient(45deg, transparent 0 5px, rgb(255 255 255 / 45%) 5px 8px); }
+
+/* ---------------------------------------------------------------- keyboard */
+
+#keyboard {
+  position: relative;
+  flex: none;
+  height: clamp(6rem, 22vh, 13rem);
+  border-top: 5px solid var(--felt);
+  background: var(--ink);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.key { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; border-radius: 0 0 4px 4px; }
+.key span { font-size: clamp(0.8rem, 1.5vw, 1.4rem); font-weight: 700; line-height: 1.5; }
+.key.white { height: 100%; border: solid var(--ink); border-width: 0 1px 1px 0; background: #fbfcfe; }
+.key.white[data-name]::after { content: attr(data-name); color: var(--muted); font-size: 0.7rem; line-height: 1.6; }
+.key.black { z-index: 1; height: 62%; background: var(--ink); }
+
+.key.press { background: var(--stripes, none) var(--hand); }
+.key.keep.white { background: var(--stripes, none) color-mix(in srgb, var(--hand) 28%, #fbfcfe); }
+.key.keep.black { background: color-mix(in srgb, var(--hand) 55%, var(--ink)); }
+.key.down { box-shadow: inset 0 0 0 3px var(--ink); }
+.key.black.down { box-shadow: 0 0 0 1px var(--ink), inset 0 0 0 2px var(--paper); }
+.key.down.free { background: #8496b0; }
+.key.down.right { background: var(--good); }
+.key.down.wrong { background: var(--bad); }
+/* the finger or sign, legible over any colour */
+.key span:not(:empty) { min-width: 80%; margin-bottom: 0.2rem; border-radius: 3px; background: var(--paper); color: var(--ink); text-align: center; line-height: 1.25; }
+.key.down.wrong span { color: var(--bad); font-size: clamp(1.1rem, 2vw, 1.9rem); font-weight: 900; line-height: 0.95; }
+
+@media (forced-colors: active) {
+  #keyboard, .strip, #map, .sample { forced-color-adjust: none; } /* their colours carry the information */
+}
+
+/* ---------------------------------------------------------------- small screens */
+
+@media (pointer: coarse) {
+  .segments span, .controls select, #connect { min-height: 2.75rem; }
+  input[type="range"] { height: 2.75rem; }
+}
+
+/* A phone on its side or upright: one slim row, so that the height goes to the music, and the settings in a panel. */
+@media (max-height: 500px), (max-width: 760px) {
+  header { grid-template-columns: auto 1fr auto; grid-template-areas: "transport piece actions" "map map map"; gap: 0 0.6rem; padding: 0.15rem 0.5rem 0; }
+  body:not(.ready) header { padding-bottom: 0.2rem; }
+  .icon { width: 2.25rem; height: 2.25rem; }
+  .icon svg { width: 1.35rem; height: 1.35rem; }
+  .transport .icon { display: none; }
+  #toggle { width: 2.25rem; height: 2.25rem; padding: 0.55rem; }
+  .piece { flex-direction: row-reverse; justify-content: space-between; }
+  .piece .icon { background: none; }
+  h1 { font-size: 0.9rem; line-height: 1.2; }
+  .names p { font-size: 0.8rem; line-height: 1.2; }
+  #menu { display: grid; }
+  #menu[aria-expanded="true"] { background: var(--accent); color: var(--frame); }
+  #map { gap: 2px; margin: 0 -0.5rem; padding: 0.2rem 0.5rem 0.25rem; }
+  #map button { height: 0.35rem; }
+  #map button.passed { background-image: none; }
+
+  #settings { position: absolute; top: 100%; right: 0; display: none; width: min(30rem, 100%); max-height: calc(100dvh - 3.5rem); padding: 0.75rem 1rem 1rem; overflow-y: auto; border-radius: 0 0 0 14px; background: var(--frame); box-shadow: 0 12px 28px rgb(10 20 45 / 45%); }
+  body.menu-open header { z-index: 2; }
+  body.menu-open #settings { display: block; }
+  .controls { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0.6rem; padding: 0; }
+  .controls .segments { width: 100%; }
+  .segments label { flex: 1; }
+  .segments span { justify-content: center; padding-inline: 0.4rem; }
+  .field { justify-content: space-between; }
+  .field input { flex: 1; }
+  output { min-width: 0; }
+  .connection { justify-content: space-between; margin: 0.75rem 0 0; }
+  body:not(.ready) .connection { margin-top: 0; }
+  #piano { font-size: 0.9rem; text-align: left; }
+
+  #keyboard { height: clamp(3rem, 17vh, 9rem); border-top-width: 3px; }
+  .key.white[data-name]::after { font-size: 0.6rem; line-height: 1.3; }
+  .key span { font-size: 0.85rem; }
+  #empty h2 { margin-bottom: 0.75rem; }
+  #empty p { margin-top: 0.6rem; font-size: 0.9rem; }
+  #empty footer { margin-top: 0.7rem; font-size: 0.8rem; }
+}
