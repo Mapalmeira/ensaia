@@ -179,7 +179,8 @@ body.dropping main { background: var(--room); }
 }
 .strip.dragging { cursor: grabbing; }
 /* the background lets Chromium move what it has already painted; without it, every frame is painted again */
-.track { position: absolute; inset: 0; overflow: scroll hidden; scrollbar-width: none; background: var(--paper); }
+/* an element that scrolls does not take touch-action from its parent, and the browser would take over the drag */
+.track { position: absolute; inset: 0; overflow: scroll hidden; scrollbar-width: none; background: var(--paper); touch-action: none; }
 .reel { position: absolute; top: 0; bottom: 0; background: var(--paper); }
 .reel .glyphs { position: absolute; width: 0; height: 0; }
 .measure-box, .tint { position: absolute; overflow: visible; color: var(--ink); fill: var(--ink); }
