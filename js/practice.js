@@ -10,9 +10,9 @@ export const PLAY = "play";
 export const LEARN = "learn";
 export const PERFORM = "perform";
 
-const TOLERANCE = 0.25; // s that a note may be early or late when the music does not wait
+const TOLERANCE = 0.35; // s that a note may be early or late when the music does not wait
+const BEAT_TOLERANCE = 1 / 3; // quarter notes that it may be, if that is longer, as it is when the music is slow
 const CHORD_SPREAD = 0.5; // s after which a released key no longer counts towards a chord
-const EARLY_START = 0.35; // s that the first note of a section may anticipate it
 const PRESS_AHEAD = 0.12; // s before its time that a key is highlighted
 const RELEASE_AHEAD = 0.06; // s before its end that a key loses the highlight, which separates repeated notes
 const COUNT_IN = 4; // s before the music starts, at any speed, counted from 3 down to 0
@@ -94,6 +94,16 @@ export class Practice {
     return Math.max(1, Math.floor(this.section.count * this.options.allowedErrors));
   }
 
+  /** A wrong key struck instead of the right one, or the right one far too early, is one slip, not two errors. */
+  get errors() {
+    return Math.max(this.missed, this.extra);
+  }
+
+  /** Quarter notes that a note may be early or late. */
+  get tolerance() {
+    return Math.max(TOLERANCE * this.rate, BEAT_TOLERANCE);
+  }
+
   /** Quarter notes per second now. */
   get rate() {
     return (this.tempo * this.options.speed) / 60;
@@ -154,7 +164,7 @@ export class Practice {
     this.sectionIndex = index;
     this.phase = LEARN;
     this.rest = 0;
-    this.errors = 0;
+    this.missed = this.extra = 0;
     this.next = this.section.from;
     this.hits = new Map(); // pitch -> clock, the keys of the next step already struck
     this.wrongKeys = new Set(); // wrong keys still down
@@ -162,7 +172,7 @@ export class Practice {
     this.moveTo(this.section.start);
     for (const pitch of this.steps[this.next].keys.keys()) {
       const at = this.pressed.get(pitch);
-      if (this.playing && at !== undefined && this.clock - at <= EARLY_START) this.hits.set(pitch, at);
+      if (this.playing && at !== undefined && (this.clock - at) * this.rate <= this.tolerance) this.hits.set(pitch, at);
     }
     this.checkStep();
   }
@@ -177,7 +187,7 @@ export class Practice {
   runFrom(phase, start, to) {
     this.phase = phase;
     this.rest = 0;
-    this.errors = 0;
+    this.missed = this.extra = 0; // notes not played in time, and keys struck that match no note
     this.startAt = start;
     this.next = this.stepAt(start); // the first step that may still be played
     this.to = to;
@@ -232,14 +242,15 @@ export class Practice {
       return;
     }
     this.position += this.rate * seconds;
-    const late = TOLERANCE * this.rate;
-    while (this.next < this.to && this.steps[this.next].onset + late < this.position) {
-      const step = this.steps[this.next++];
+    while (this.next < this.to) {
+      const step = this.steps[this.next];
+      if (step.results.size < step.keys.size && step.onset + this.tolerance >= this.position) break;
+      this.next++;
       for (const pitch of step.keys.keys()) {
         if (step.results.has(pitch)) continue;
         // someone who only watches the score go by makes no mistakes
         if (this.phase === PERFORM || this.heard) this.judge(step, pitch, MISS);
-        if (this.phase === PERFORM) this.countError();
+        if (this.phase === PERFORM) this.countError("missed");
       }
       if (this.rest) return;
     }
@@ -293,26 +304,26 @@ export class Practice {
 
   pressInTime(pitch) {
     this.heard = true;
-    const window = TOLERANCE * this.rate;
-    let best = null;
+    const window = this.tolerance;
     let outside = false; // it belongs to a neighbouring section
     for (const [i, step] of this.steps.entries()) {
-      const distance = Math.abs(step.onset - this.position);
-      if (distance > window || !step.keys.has(pitch) || step.results.has(pitch)) continue;
-      if (i < this.next || i >= this.to) outside = true;
-      else if (!best || distance < Math.abs(best.onset - this.position)) best = step;
-    }
-    if (best) {
-      this.judge(best, pitch, HIT);
+      if (Math.abs(step.onset - this.position) > window || !step.keys.has(pitch) || step.results.has(pitch)) continue;
+      if (i < this.next || i >= this.to) {
+        outside = true;
+        continue;
+      }
+      // the first one and not the nearest, or a repeated note played late would pass for the next one
+      this.judge(step, pitch, HIT);
       return "right";
     }
     if (outside || this.position < this.startAt - window) return "free";
-    if (this.phase === PERFORM) this.countError();
+    if (this.phase === PERFORM) this.countError("extra");
     return "wrong";
   }
 
-  countError() {
-    this.errors++;
+  /** kind: "missed" or "extra". */
+  countError(kind) {
+    this[kind]++;
     if (this.errors > this.allowed) this.rest = PAUSE_AFTER_FAILURE;
   }
 

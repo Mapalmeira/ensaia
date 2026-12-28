@@ -152,13 +152,57 @@ test("too many errors return to the start of the same section", () => {
   assert.equal(practice.next, 0);
 });
 
-test("extra notes count as errors when the music does not wait", () => {
-  const practice = start(SCALE);
+/** Learns the first section and performs it up to a position, which may lie in the count-in, without playing. */
+function performUntil(position, notes = SCALE, options = {}) {
+  const practice = start(notes, options);
   learnSection(practice);
-  while (practice.position < 0.5) practice.tick(FRAME);
-  const { errors } = practice;
+  while (practice.position < position) practice.tick(FRAME);
+  return practice;
+}
+
+test("extra notes count as errors when the music does not wait", () => {
+  const practice = performUntil(0);
+  assert.equal(strike(practice, 60), "right");
   assert.equal(strike(practice, 90), "wrong");
-  assert.equal(practice.errors, errors + 1);
+  assert.equal(practice.errors, 1);
+});
+
+test("a wrong key struck instead of the right one is a single error", () => {
+  const practice = performUntil(0);
+  assert.equal(strike(practice, 61), "wrong");
+  run(practice, 0.5);
+  assert.equal(practice.missed, 1);
+  assert.equal(practice.errors, 1);
+});
+
+for (const [name, position] of [["before", -0.33], ["after", 0.3]]) {
+  test(`a note struck a little ${name} its time is right`, () => {
+    const practice = performUntil(position);
+    assert.equal(strike(practice, 60), "right");
+    run(practice, 0.5);
+    assert.equal(practice.errors, 0);
+  });
+}
+
+test("slow music leaves more time for each note", () => {
+  const practice = performUntil(-0.3, SCALE, { speed: 0.25 }); // 1.2 s early
+  assert.equal(strike(practice, 60), "right");
+});
+
+test("a repeated note played late does not pass for the next one", () => {
+  const practice = performUntil(0.2, [[0, 60], [0.25, 60], [0.5, 60], [4, 62]]);
+  for (let i = 0; i < 3; i++) {
+    assert.equal(strike(practice, 60), "right");
+    run(practice, 0.25);
+  }
+  assert.equal(practice.errors, 0);
+});
+
+test("a section whose notes were all played ends on time", () => {
+  const practice = performUntil(3.9, [[3.9, 60], [4, 62]]);
+  strike(practice, 60);
+  run(practice, 0.14);
+  assert.equal(practice.sectionIndex, 1);
 });
 
 test("the last section ends the piece", () => {
