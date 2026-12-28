@@ -23,6 +23,7 @@ const MAX_SCALE = 1.15; // screen pixels per pixel of the engraving
 const MIN_MEASURES = 1.3; // that a narrow screen must show
 const GLIDE = 0.09; // s, time constant with which a jump settles
 const NEAR = [0.4, 1]; // widths of the window, before and after the playhead, displayed
+const NOTE_ROOM = 3 * HALF_NOTEHEAD; // left of the middle of a note where a section starts or ends within a measure
 const TINT_ROOM = 60; // around the coloured copy of a note, in the units of the engraving
 const FINGER_GAP = 40; // between a fingering and a stem, in the units of the engraving
 const ENGRAVING = {
@@ -321,7 +322,8 @@ export class Strip {
     if (whole || !this.score) return;
     const edge = (time, side) => {
       const i = this.score.measures.findIndex((m) => Math.abs((side ? m.start + m.length : m.start) - time) < 1e-4);
-      return (side ? this.measures[i]?.end : this.measures[i]?.x) * this.scale;
+      if (i < 0) return this.xAt(time) - NOTE_ROOM * this.scale;
+      return (side ? this.measures[i].end : this.measures[i].x) * this.scale;
     };
     const [left, right] = [edge(start, 0), edge(end, 1)];
     const reach = 3 * this.element.clientWidth;

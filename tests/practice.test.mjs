@@ -16,6 +16,7 @@ function piece(notes, measureCount = 2) {
 }
 
 const SCALE = [[0, 60], [1, 62], [2, 64], [3, 65], [4, 67], [5, 69], [6, 71], [7, 72]];
+const LONG_SCALE = Array.from({ length: 16 }, (_, i) => [i, 60 + i]); // four bars
 
 function start(notes, options, measureCount) {
   const practice = new Practice(piece(notes, measureCount), { mode: "train", sectionSize: 1, ...options });
@@ -226,11 +227,90 @@ test("only the chosen hand is required", () => {
   assert.equal(practice.next, 1);
 });
 
-test("training moves to the section that contains the position", () => {
+test("training goes to the note nearest to the position", () => {
   const practice = start(SCALE);
-  practice.goTo(6.3);
-  assert.equal(practice.sectionIndex, 1);
+  practice.goTo(5.8);
+  assert.equal(practice.position, 6);
+  assert.equal(practice.next, 6);
+});
+
+test("a section started within a bar ends at the same point, as many bars later as chosen", () => {
+  const practice = start(LONG_SCALE, { sectionSize: 2 }, 4);
+  practice.goTo(2);
+  assert.deepEqual([practice.section.start, practice.section.end], [2, 10]);
+});
+
+test("a section started near the end of the piece ends with it", () => {
+  const practice = start(LONG_SCALE, { sectionSize: 2 }, 4);
+  practice.goTo(10);
+  assert.equal(practice.section.end, 16);
+});
+
+test("a section started within a bar is performed from the same note", () => {
+  const practice = start(SCALE);
+  practice.goTo(2);
+  learnSection(practice);
+  assert.equal(practice.phase, PERFORM);
+  assert.equal(practice.startAt, 2);
+});
+
+test("training goes on where a section started within a bar ends", () => {
+  const practice = start(LONG_SCALE, {}, 4);
+  practice.goTo(2);
+  learnSection(practice);
+  performSection(practice);
+  assert.equal(practice.phase, LEARN);
+  assert.equal(practice.section.start, 6);
+});
+
+test("too many errors return to the note where the section was started", () => {
+  const practice = start(SCALE);
+  practice.goTo(2);
+  learnSection(practice);
+  performSection(practice, [64, 65, 67, 69]);
+  run(practice, 2);
+  assert.equal(practice.phase, LEARN);
+  assert.equal(practice.position, 2);
+});
+
+test("a section of the piece is passed only when all its notes were performed", () => {
+  const practice = start(LONG_SCALE, {}, 4);
+  practice.goTo(2);
+  for (let i = 0; i < 2; i++) {
+    learnSection(practice);
+    performSection(practice);
+  }
+  assert.deepEqual([...practice.passed], [1]);
+});
+
+test("a new section size keeps the note where the section starts", () => {
+  const practice = start(LONG_SCALE, {}, 4);
+  practice.goTo(2);
+  practice.configure({ sectionSize: 2 });
+  assert.deepEqual([practice.section.start, practice.section.end], [2, 10]);
+});
+
+test("a section chosen on the map starts with its rests", () => {
+  const practice = start([[0, 60], [3.5, 62], [6, 64]]);
+  practice.goToSection(1);
   assert.equal(practice.position, 4);
+});
+
+test("a note held from before the section is not asked for", () => {
+  const score = piece([[0, 40, "L"], [2, 60]]);
+  score.notes[0].offset = 4;
+  const practice = new Practice(score, { mode: "train" });
+  practice.goTo(2);
+  assert.deepEqual(practice.targets().map((t) => t.pitch), [60]);
+});
+
+test("a key pressed during a pause changes nothing", () => {
+  const practice = start(SCALE);
+  practice.goTo(2);
+  practice.pause();
+  assert.equal(strike(practice, 64), "free");
+  run(practice, 1);
+  assert.deepEqual([practice.position, practice.next], [2, 2]);
 });
 
 test("a piece opened to play through has a current section", () => {

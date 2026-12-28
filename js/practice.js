@@ -4,6 +4,9 @@
 // waits for every note, and in the perform phase the section is repeated in time. Too many errors there send the
 // player back to the learn phase of the same section.
 //
+// The piece is divided into sections of some bars each, but training may also start from any note. The section practised
+// then has as many bars, counted from that note, and the next one starts where it ends.
+//
 // Positions are in quarter notes; the clock is in seconds.
 
 export const PLAY = "play";
@@ -33,23 +36,28 @@ export class Practice {
     this.clock = 0;
     this.playing = false;
     this.pressed = new Map(); // pitch -> clock when it was pressed, for the keys that are down
-    this.passed = new Set(); // indices of the sections performed well
+    this.performed = new Set(); // indices of the steps in the sections performed well
+    this.passed = new Set(); // indices of the sections of the piece whose steps were all performed well
     this.prepare();
     this.goTo(0);
   }
 
   // ------------------------------------------------------------------------------ steps and sections
 
-  /** Changes some options. A new choice of notes or sections restarts the current section. */
+  /** Changes some options. A new choice of notes or section size restarts the current section. */
   configure(options) {
     const before = this.options;
     this.options = { ...before, ...options };
     const changed = (name) => before[name] !== this.options[name];
     if (changed("hands") || changed("sectionSize")) {
+      this.performed.clear();
       this.passed.clear();
       this.prepare();
     }
-    if (changed("hands") || changed("sectionSize") || changed("mode")) this.goTo(Math.max(0, this.position));
+    if (!changed("hands") && !changed("sectionSize") && !changed("mode")) return;
+    if (this.finished) this.startFrom(0);
+    else if (before.mode === "train") this.startFrom(this.section.start);
+    else this.goTo(Math.max(this.startAt, this.position)); // it is before the start during the count-in
   }
 
   prepare() {
@@ -64,15 +72,32 @@ export class Practice {
       }
       step.keys.set(note.pitch, [...(step.keys.get(note.pitch) ?? []), note]);
     }
-    this.sections = [];
+    this.sections = this.score.measures.filter((_, i) => i % sectionSize === 0).map((m) => this.sectionFrom(m.start));
+  }
+
+  /** The section that starts at a position and ends at the same point of the bar, as many bars later as chosen. */
+  sectionFrom(start) {
     const { measures } = this.score;
-    for (let i = 0; i < measures.length; i += sectionSize) {
-      const last = Math.min(i + sectionSize, measures.length) - 1;
-      const [start, end] = [measures[i].start, measures[last].start + measures[last].length];
-      const [from, to] = [this.stepAt(start), this.stepAt(end)];
-      const count = this.steps.slice(from, to).reduce((sum, s) => sum + s.keys.size, 0);
-      this.sections.push({ start, end, from, to, count, measures: measures.slice(i, last + 1) });
-    }
+    const first = measures.findLastIndex((m) => m.start <= start + 1e-4);
+    const beyond = measures[first + this.options.sectionSize];
+    const last = measures.at(-1);
+    const end = beyond ? beyond.start + Math.min(start - measures[first].start, beyond.length) : last.start + last.length;
+    const [from, to] = [this.stepAt(start), this.stepAt(end)];
+    const count = this.steps.slice(from, to).reduce((sum, s) => sum + s.keys.size, 0);
+    return { start, end, from, to, count, measures: measures.slice(first).filter((m) => m.start < end - 1e-4) };
+  }
+
+  /** The section that training would go through from the note nearest to a position. */
+  sectionNear(position) {
+    return this.sectionFrom(this.nearestNote(position));
+  }
+
+  /** Onset of the note nearest to a position. The start of the piece stays as it is, with any rests before the music. */
+  nearestNote(position) {
+    if (position <= 0 || !this.steps.length) return 0;
+    const near = this.stepAt(position);
+    const [before, after] = [this.steps[near - 1], this.steps[near]];
+    return (!after || (before && position - before.onset < after.onset - position) ? before : after).onset;
   }
 
   /** Index of the first step at or after a position. */
@@ -86,8 +111,9 @@ export class Practice {
     return i < 0 ? this.sections.length - 1 : i;
   }
 
-  get section() {
-    return this.sections[this.sectionIndex];
+  /** Index of the section of the piece in which the current one starts. */
+  get sectionIndex() {
+    return this.sectionAt(this.section.start);
   }
 
   get allowed() {
@@ -119,29 +145,32 @@ export class Practice {
 
   // ------------------------------------------------------------------------------ moving around
 
-  /** Moves to a position: in training, to the start of the section that contains it. */
+  /** Moves to the note nearest to a position. */
   goTo(position) {
+    this.startFrom(this.nearestNote(position));
+  }
+
+  goToSection(index) {
+    this.startFrom(this.sections[index].start);
+  }
+
+  startFrom(start) {
     this.finished = false;
-    this.sectionIndex = this.sectionAt(position);
+    this.section = this.sectionFrom(start);
     if (!this.steps.length) {
       this.moveTo(0);
       this.finish();
-      return;
+    } else if (this.options.mode === "train") {
+      this.learn(start);
+    } else {
+      this.clearMarks(0, this.steps.length);
+      this.runFrom(PLAY, start, this.steps.length);
     }
-    if (this.options.mode === "train") {
-      this.learn(this.sectionIndex);
-      return;
-    }
-    const near = this.stepAt(position);
-    const [before, after] = [this.steps[near - 1], this.steps[near]];
-    const step = !after || (before && position - before.onset < after.onset - position) ? before : after;
-    this.clearMarks(0, this.steps.length);
-    this.runFrom(PLAY, position <= 0 ? 0 : step.onset, this.steps.length);
   }
 
   play() {
     if (!this.steps.length) return;
-    if (this.finished) this.goTo(0);
+    if (this.finished) this.startFrom(0);
     if (this.phase === PERFORM) this.perform();
     else if (this.phase === PLAY) {
       this.runFrom(PLAY, this.position <= this.startAt ? this.startAt : this.position, this.steps.length);
@@ -155,13 +184,15 @@ export class Practice {
     this.playing = false;
   }
 
-  learn(index) {
-    while (index < this.sections.length && !this.sections[index].count) index++;
-    if (index === this.sections.length) {
+  /** Starts to learn the section that starts at a position, or the first one after it that has notes. */
+  learn(start) {
+    if (this.stepAt(start) === this.steps.length) {
       this.finish();
       return;
     }
-    this.sectionIndex = index;
+    let section = this.sectionFrom(start);
+    while (!section.count) section = this.sectionFrom(section.end);
+    this.section = section;
     this.phase = LEARN;
     this.rest = 0;
     this.missed = this.extra = 0;
@@ -221,7 +252,7 @@ export class Practice {
     else if (!this.rest) this.tickInTime(seconds);
     if (this.rest) {
       this.rest = Math.max(0, this.rest - seconds);
-      if (!this.rest) this.phase === LEARN ? this.perform() : this.learn(this.sectionIndex);
+      if (!this.rest) this.phase === LEARN ? this.perform() : this.learn(this.section.start);
     }
   }
 
@@ -259,8 +290,17 @@ export class Practice {
     if (this.phase === PLAY) {
       this.finish();
     } else {
-      this.passed.add(this.sectionIndex);
-      this.learn(this.sectionIndex + 1);
+      this.pass();
+      this.learn(this.section.end);
+    }
+  }
+
+  /** Records that the current section was performed well, and which sections of the piece that completes. */
+  pass() {
+    for (let i = this.section.from; i < this.section.to; i++) this.performed.add(i);
+    for (const [index, { from, to }] of this.sections.entries()) {
+      const steps = Array.from({ length: to - from }, (_, i) => from + i);
+      if (steps.length && steps.every((i) => this.performed.has(i))) this.passed.add(index);
     }
   }
 
@@ -347,7 +387,8 @@ export class Practice {
     if (this.phase === LEARN) {
       const now = this.steps[this.next].onset;
       return this.notes
-        .filter((n) => n.onset <= now + 1e-4 && n.offset > now + 1e-4)
+        // a note from before the section was never struck, so there is nothing to keep down
+        .filter((n) => n.onset >= this.section.start - 1e-4 && n.onset <= now + 1e-4 && n.offset > now + 1e-4)
         .map((n) => ({ ...n, held: n.onset < now - 1e-4 || this.hits.has(n.pitch) }));
     }
     const from = this.position + PRESS_AHEAD * this.rate;

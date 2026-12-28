@@ -15,7 +15,7 @@ const LINE = 30; // pixels per line, for mouse wheels that count in lines
 const FRICTION = 0.35; // s, time constant with which a thrown strip slows down
 const TOP_SPEED = 5000; // pixels per second at which it can be thrown
 const STILL = 30; // pixels per second below which it stops
-const SETTLE = { train: 1, play: 0.2 }; // s at rest after which practice moves to where the strip was left
+const SETTLE = 0.2; // s at rest after which practice moves to where the strip was left
 
 const $ = (id) => document.getElementById(id);
 const settings = $("settings");
@@ -156,14 +156,19 @@ function toggle() {
 function moveBy(sections) {
   if (!practice) return;
   const index = practice.sectionAt(place()) + sections;
-  goTo(practice.sections[Math.min(practice.sections.length - 1, Math.max(0, index))].start);
+  goToSection(Math.min(practice.sections.length - 1, Math.max(0, index)));
 }
 
-function goTo(position) {
+function goToSection(index) {
+  jump(() => practice.goToSection(index));
+}
+
+/** Changes the place of the practice, which goes on from there if it was not paused. */
+function jump(move) {
   const { playing } = practice;
   browsing = null;
   strip.slide();
-  practice.goTo(position);
+  move();
   if (playing) practice.play();
 }
 
@@ -233,14 +238,13 @@ function browse(seconds) {
     return;
   }
   browsing.idle += seconds;
-  if (browsing.idle > SETTLE[practice.options.mode]) settle();
+  if (browsing.idle > SETTLE) settle();
 }
 
 function settle() {
   if (!browsing) return;
   const { position } = browsing;
-  browsing = null;
-  goTo(position);
+  jump(() => practice.goTo(position));
 }
 
 // ------------------------------------------------------------------------------ piano
@@ -277,14 +281,14 @@ midiAllowed().then((allowed) => allowed && connect());
 // ------------------------------------------------------------------------------ drawing
 
 function drawMap() {
-  $("map").replaceChildren(...practice.sections.map((section) => {
+  $("map").replaceChildren(...practice.sections.map((section, i) => {
     const { start, end } = section;
     const button = document.createElement("button");
     button.type = "button";
     button.style.flexGrow = end - start;
     button.title = barsOf(section);
     button.addEventListener("click", () => {
-      goTo(start);
+      goToSection(i);
       button.blur(); // so that the space bar pauses instead of pressing the button again
     });
     return button;
@@ -307,7 +311,7 @@ function barsOf({ measures }) {
 function describe() {
   const { phase, playing, rest, errors, allowed, finished, countdown } = practice;
   const training = practice.options.mode === "train";
-  if (browsing) return [training ? barsOf(practice.sections[practice.sectionAt(browsing.position)]) : "", ""];
+  if (browsing) return [training ? barsOf(practice.sectionNear(browsing.position)) : "", ""];
   if (!practice.steps.length) return ["This hand has no notes", "Choose the other one"];
   if (finished) return ["End of the piece", "Press start to go again"];
   if (!training) return ["", ""];
@@ -322,9 +326,11 @@ function describe() {
 function drawStatus() {
   const { mode, speed } = practice.options;
   const [headline, detail] = describe();
+  const { start, end } = practice.section;
+  const bounds = mode === "train" && !browsing ? [start, end] : [0, 0]; // none while looking for another place
   const active = mode === "train" && !browsing ? practice.sectionIndex : practice.sectionAt(place());
   const pace = `${Math.round(speed * 100)}%  ♩ = ${Math.round(practice.tempo * speed)}`;
-  const status = JSON.stringify([headline, detail, active, [...practice.passed], practice.playing, mode, pace]);
+  const status = JSON.stringify([headline, detail, active, bounds, [...practice.passed], practice.playing, mode, pace]);
   if (status === shownStatus) return;
   shownStatus = status;
   $("headline").textContent = headline;
@@ -344,8 +350,7 @@ function drawStatus() {
   // screen readers hear about changes of section and phase, but not about every error
   const news = `${headline} ${detail.replace(/ Errors:.*/, "")}`.trim();
   if ($("announcement").textContent !== news) $("announcement").textContent = news;
-  const { start, end } = practice.sections[active];
-  strip.setSection(...(mode === "train" ? [start, end] : [0, 0]));
+  strip.setSection(...bounds);
   keepAwake(practice.playing);
 }
 
