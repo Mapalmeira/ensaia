@@ -247,7 +247,7 @@ function settle() {
 
 function onNote(pitch, isDown) {
   if (isDown) {
-    if (!browsing?.grabbed) settle();
+    if (practice?.playing && !browsing?.grabbed) settle(); // during a pause, the piano does not move the page
     down.set(pitch, practice?.press(pitch) ?? "free");
   } else {
     down.delete(pitch);
