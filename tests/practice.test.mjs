@@ -5,10 +5,18 @@ import { LEARN, PERFORM, PLAY, Practice } from "../js/practice.js";
 
 const FRAME = 0.02; // s
 
-/** A piece in 4/4 at 60 quarters per minute, so that one quarter lasts one second. notes: [onset, pitch, hand]. */
+/** A piece in 4/4 at 60 quarters per minute, so that one quarter lasts one second. notes: [onset, pitch, hand, grace]. */
 function piece(notes, measureCount = 2) {
   return {
-    notes: notes.map(([onset, pitch, hand = "R"]) => ({ ids: [`${onset}-${pitch}`], onset, offset: onset + 1, pitch, hand, finger: "" })),
+    notes: notes.map(([onset, pitch, hand = "R", grace = 0]) => ({
+      ids: [`${onset}-${pitch}`],
+      onset,
+      offset: onset + (grace ? 0.125 : 1),
+      pitch,
+      hand,
+      finger: "",
+      grace,
+    })),
     measures: Array.from({ length: measureCount }, (_, i) => ({ start: i * 4, length: 4 })),
     tempos: [{ at: 0, bpm: 60 }],
     end: measureCount * 4,
@@ -399,4 +407,64 @@ test("playing through does not mark notes as missed for someone who only watches
   assert.equal(practice.phase, PLAY);
   assert.equal(practice.finished, true);
   assert.deepEqual(marks, []);
+});
+
+test("switching from train to play through while playing starts with a count-in", () => {
+  const practice = start(SCALE, { mode: "train" });
+  practice.configure({ mode: "play" });
+  assert.equal(practice.phase, PLAY);
+  assert.equal(practice.countdown, 3);
+});
+
+const WITH_GRACE = [[0, 62, "R", 1], [0, 64, "R", 0], [1, 65, "R", 0]];
+
+test("learning requires the grace note before its principal note", () => {
+  const practice = start(WITH_GRACE, {}, 1);
+  assert.equal(strike(practice, 64), "wrong");
+  assert.equal(practice.next, 0);
+  assert.equal(strike(practice, 62), "right");
+  assert.equal(practice.next, 1);
+  assert.equal(strike(practice, 64), "right");
+  assert.equal(practice.next, 2);
+});
+
+test("learning shows only the grace note as target before advancing to the principal note", () => {
+  const practice = start(WITH_GRACE, {}, 1);
+  assert.deepEqual(practice.targets().map((t) => t.pitch), [62]);
+  strike(practice, 62);
+  assert.deepEqual(practice.targets().map((t) => t.pitch), [64]);
+});
+
+test("a grace note held legato into its principal note does not block learning", () => {
+  const practice = start(WITH_GRACE, {}, 1);
+  practice.press(62);
+  assert.equal(practice.next, 1);
+  practice.press(64);
+  assert.equal(practice.next, 2);
+});
+
+test("skipping a grace note in perform mode counts as a missed error", () => {
+  const practice = start(WITH_GRACE, {}, 1);
+  learnSection(practice);
+  performSection(practice, [62]);
+  assert.equal(practice.missed, 1);
+});
+
+test("playing a grace note and its principal note in perform mode counts no errors", () => {
+  const practice = start(WITH_GRACE, {}, 1);
+  learnSection(practice);
+  performSection(practice);
+  assert.equal(practice.errors, 0);
+  assert.deepEqual([...practice.passed], [0]);
+});
+
+test("a grace note at a barline belongs to the section that starts there", () => {
+  const practice = start([[0, 60], [4, 62, "R", 1], [4, 64, "R", 0]], {}, 2);
+  assert.equal(practice.sections[0].count, 1);
+  assert.equal(practice.sections[1].count, 2);
+});
+
+test("multiple sequential grace notes are stepped in order before the principal note", () => {
+  const practice = start([[0, 60, "R", 1], [0, 62, "R", 2], [0, 64, "R", 0]], {}, 1);
+  assert.deepEqual(practice.steps.map((s) => [...s.keys.keys()]), [[60], [62], [64]]);
 });

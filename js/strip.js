@@ -156,6 +156,7 @@ export class Strip {
       places.set(key, Math.min(places.get(key) ?? Infinity, x));
     };
     for (const note of score.notes) {
+      if (note.grace) continue;
       const head = this.elements.get(note.ids[0])?.querySelector(".notehead [transform], .notehead[transform]");
       if (head) keep(note.onset, translation(head)[0] + marginX + HALF_NOTEHEAD);
     }

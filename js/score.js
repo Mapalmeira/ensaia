@@ -7,6 +7,7 @@ import { playOrder, readMarks, writeOut } from "./repeats.js";
 
 const STEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const DEFAULT_TEMPO = 120; // quarter notes per minute
+const GRACE_DURATION = 0.125; // nominal quarter-note length for keyboard highlight; does not advance measure time
 const RIGHT = "R";
 const LEFT = "L";
 
@@ -71,6 +72,7 @@ function readPart(part, raw, staffIndex) {
     let time = 0;
     let longest = 0;
     let chordStart = 0;
+    let graceOrder = 0;
     for (const el of element.children) {
       const duration = number(el, ":scope > duration", 0) / divisions;
       if (el.tagName === "attributes") {
@@ -83,19 +85,39 @@ function readPart(part, raw, staffIndex) {
         if (bpm) raw.tempos.push({ measure, at: time, bpm });
       } else if (el.tagName === "backup") {
         time -= duration;
+        graceOrder = 0;
       } else if (el.tagName === "forward") {
         time += duration;
+        graceOrder = 0;
       } else if (el.tagName === "note") {
         const id = `note-${part.id}-${raw.notes.length}-${measure}`.replace(/[^\w-]/g, "_");
         el.setAttribute("id", id);
-        if (el.querySelector(":scope > grace")) continue;
-        const inChord = el.querySelector(":scope > chord");
+        const inChord = Boolean(el.querySelector(":scope > chord"));
+        const isGrace = Boolean(el.querySelector(":scope > grace"));
+        if (isGrace) {
+          if (!inChord || !graceOrder) graceOrder++;
+          if (el.querySelector(":scope > pitch") && !el.querySelector(":scope > cue")) {
+            const staff = staffIndex(number(el, ":scope > staff", 1));
+            raw.notes.push({
+              id,
+              measure,
+              at: time,
+              duration: GRACE_DURATION,
+              pitch: pitchOf(el),
+              hand: staff ? LEFT : RIGHT,
+              grace: graceOrder,
+              ...marksOf(el),
+            });
+          }
+          continue;
+        }
+        graceOrder = 0;
         const at = inChord ? chordStart : time;
         chordStart = at;
         if (!inChord) time += duration;
         if (el.querySelector(":scope > pitch") && !el.querySelector(":scope > cue")) {
           const staff = staffIndex(number(el, ":scope > staff", 1));
-          raw.notes.push({ id, measure, at, duration, pitch: pitchOf(el), hand: staff ? LEFT : RIGHT, ...marksOf(el) });
+          raw.notes.push({ id, measure, at, duration, pitch: pitchOf(el), hand: staff ? LEFT : RIGHT, grace: 0, ...marksOf(el) });
         }
       }
       longest = Math.max(longest, time);
@@ -130,12 +152,19 @@ function marksOf(note) {
   return { finger, tieStart: ties.includes("start"), tieStop: ties.includes("stop") };
 }
 
+/** Grace notes (1, 2, ...) precede principal notes (0) at the same beat. */
+const graceRank = (grace) => (grace ? grace : Infinity);
+
 /** Joins tied notes into one, which keeps the ids of all of them. */
 function mergeTies(notes) {
-  notes.sort((a, b) => a.onset - b.onset || a.pitch - b.pitch);
+  notes.sort((a, b) => a.onset - b.onset || graceRank(a.grace) - graceRank(b.grace) || a.pitch - b.pitch);
   const open = new Map();
   const merged = [];
-  for (const { id, onset, offset, pitch, hand, finger, tieStart, tieStop } of notes) {
+  for (const { id, onset, offset, pitch, hand, finger, grace, tieStart, tieStop } of notes) {
+    if (grace) {
+      merged.push({ ids: [id], onset, offset, pitch, hand, finger, grace });
+      continue;
+    }
     const key = `${hand}${pitch}`;
     let note = tieStop ? open.get(key) : undefined;
     open.delete(key);
@@ -143,7 +172,7 @@ function mergeTies(notes) {
       note.offset = offset;
       note.ids.push(id);
     } else {
-      note = { ids: [id], onset, offset, pitch, hand, finger };
+      note = { ids: [id], onset, offset, pitch, hand, finger, grace: 0 };
       merged.push(note);
     }
     if (tieStart) open.set(key, note);

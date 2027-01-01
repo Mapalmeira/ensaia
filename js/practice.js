@@ -63,11 +63,12 @@ export class Practice {
   prepare() {
     const { hands, sectionSize } = this.options;
     this.notes = this.score.notes.filter((n) => hands === "both" || n.hand === hands);
-    this.steps = []; // the notes that start together: {onset, keys: Map(pitch -> notes), results: Map(pitch -> state)}
+    this.steps = []; // the notes that start together: {onset, grace, keys: Map(pitch -> notes), results: Map(pitch -> state)}
     for (const note of this.notes) {
+      const grace = note.grace ?? 0;
       let step = this.steps.at(-1);
-      if (!step || note.onset - step.onset > 1e-4) {
-        step = { onset: note.onset, keys: new Map(), results: new Map() };
+      if (!step || note.onset - step.onset > 1e-4 || step.grace !== grace) {
+        step = { onset: note.onset, grace, keys: new Map(), results: new Map() };
         this.steps.push(step);
       }
       step.keys.set(note.pitch, [...(step.keys.get(note.pitch) ?? []), note]);
@@ -165,6 +166,7 @@ export class Practice {
     } else {
       this.clearMarks(0, this.steps.length);
       this.runFrom(PLAY, start, this.steps.length);
+      if (this.playing) this.countIn();
     }
   }
 
@@ -385,11 +387,14 @@ export class Practice {
   targets() {
     if (this.finished || this.rest) return [];
     if (this.phase === LEARN) {
-      const now = this.steps[this.next].onset;
-      return this.notes
+      const step = this.steps[this.next];
+      const now = step.onset;
+      const held = this.notes
         // a note from before the section was never struck, so there is nothing to keep down
-        .filter((n) => n.onset >= this.section.start - 1e-4 && n.onset <= now + 1e-4 && n.offset > now + 1e-4)
-        .map((n) => ({ ...n, held: n.onset < now - 1e-4 || this.hits.has(n.pitch) }));
+        .filter((n) => !n.grace && n.onset >= this.section.start - 1e-4 && n.onset < now - 1e-4 && n.offset > now + 1e-4)
+        .map((n) => ({ ...n, held: true }));
+      const current = [...step.keys.values()].flat().map((n) => ({ ...n, held: this.hits.has(n.pitch) }));
+      return [...held, ...current];
     }
     const from = this.position + PRESS_AHEAD * this.rate;
     const until = this.position + RELEASE_AHEAD * this.rate;
