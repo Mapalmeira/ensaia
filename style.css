@@ -274,7 +274,7 @@ body.keyboard-hidden #keyboard { display: none; }
   .transport .icon { display: none; }
   body.ready #source { display: none; }
   #toggle { width: 2.25rem; height: 2.25rem; padding: 0.55rem; }
-  .piece { flex-direction: row-reverse; justify-content: space-between; }
+  .piece { flex-direction: row-reverse; justify-content: space-between; margin-right: -0.6rem; }
   .piece .icon { background: none; }
   h1 { font-size: 0.9rem; line-height: 1.2; }
   .names p { font-size: 0.8rem; line-height: 1.2; }
