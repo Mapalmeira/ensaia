@@ -155,6 +155,7 @@ body:not(.ready) header { padding-bottom: 0.6rem; }
 /* With room to spare, the piece and the piano stand beside both rows of controls instead of only the first. */
 @media (min-width: 2000px) and (min-height: 501px) {
   header { grid-template-areas: "piece transport actions" "piece controls actions" "map map map"; }
+  .controls, .control-group { flex-wrap: nowrap; }
 }
 
 /* ---------------------------------------------------------------- music */
