@@ -23,13 +23,15 @@ export function playOrder(measures) {
   const order = [];
   const segno = measures.findIndex((m) => m.segno);
   const coda = measures.findLastIndex((m) => m.coda);
-  let start = 0; // where the current repeat begins
-  let pass = 1;
+  const repeats = []; // open repeat signs, from outermost to innermost
+  let implicitStart = 0; // where an unmarked repeat begins
   let jumped = false; // after D.C. or D.S. the repeats are not taken again
   let i = 0;
   while (i < measures.length && order.length < MAX_GROWTH * measures.length) {
     const { forward, backward, endings, ...marks } = measures[i];
-    if (forward && i !== start) [start, pass] = [i, 1];
+    if (forward && !jumped && repeats.at(-1)?.start !== i) repeats.push({ start: i, pass: 1 });
+    const repeat = repeats.at(-1);
+    const pass = repeat?.pass ?? 1;
     const last = Math.max(typeof backward === "number" ? backward : 2, ...endingsAround(measures, i));
     const leavesEndings = endings?.length && !measures[i + 1]?.endings?.length;
     const skipped = endings?.length && !endings.includes(jumped ? last : pass);
@@ -37,22 +39,26 @@ export function playOrder(measures) {
       order.push(i);
       if (jumped && marks.fine) break;
       if (jumped && marks.tocoda && coda > i) {
-        [i, start, pass] = [coda, coda, 1];
+        i = coda;
         continue;
       }
       if (backward && !jumped && pass < last) {
-        pass++;
-        i = start;
+        if (repeat) repeat.pass++;
+        else repeats.push({ start: implicitStart, pass: 2 });
+        i = repeats.at(-1).start;
         continue;
       }
       if (!jumped && (marks.dacapo || (marks.dalsegno && segno >= 0))) {
         jumped = true;
         i = marks.dacapo ? 0 : segno;
-        [start, pass] = [i, 1];
+        repeats.length = 0;
         continue;
       }
     }
-    if (leavesEndings || (backward && !endings?.length)) [start, pass] = [i + 1, 1];
+    if (leavesEndings || (backward && !endings?.length)) {
+      repeats.pop();
+      if (!repeats.length) implicitStart = i + 1;
+    }
     i++;
   }
   return order;

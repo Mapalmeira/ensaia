@@ -50,6 +50,7 @@ export class Practice {
     this.options = { ...before, ...options };
     const changed = (name) => before[name] !== this.options[name];
     if (changed("hands") || changed("sectionSize")) {
+      this.clearMarks(0, this.steps.length);
       this.performed.clear();
       this.passed.clear();
       this.prepare();
@@ -118,7 +119,7 @@ export class Practice {
   }
 
   get allowed() {
-    return Math.max(1, Math.floor(this.section.count * this.options.allowedErrors));
+    return Math.floor(this.section.count * this.options.allowedErrors);
   }
 
   /** A wrong key struck instead of the right one, or the right one far too early, is one slip, not two errors. */

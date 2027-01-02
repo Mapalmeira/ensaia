@@ -151,6 +151,14 @@ test("errors within the limit are forgiven", () => {
   assert.equal(practice.sectionIndex, 1);
 });
 
+test("missing the only note fails a one-note section", () => {
+  const practice = start([[0, 60]], { allowedErrors: 0.3 }, 1);
+  learnSection(practice);
+  performSection(practice, [60]);
+  run(practice, 2);
+  assert.equal(practice.phase, LEARN);
+});
+
 test("too many errors return to the start of the same section", () => {
   const practice = start(SCALE, { allowedErrors: 0.25 });
   learnSection(practice);
@@ -177,7 +185,7 @@ test("extra notes count as errors when the music does not wait", () => {
 });
 
 test("a wrong key struck instead of the right one is a single error", () => {
-  const practice = performUntil(0);
+  const practice = performUntil(0, SCALE, { allowedErrors: 0.25 });
   assert.equal(strike(practice, 61), "wrong");
   run(practice, 0.5);
   assert.equal(practice.missed, 1);
@@ -296,6 +304,25 @@ test("a new section size keeps the note where the section starts", () => {
   practice.goTo(2);
   practice.configure({ sectionSize: 2 });
   assert.deepEqual([practice.section.start, practice.section.end], [2, 10]);
+});
+
+test("switching hands clears marks from the previous attempt", () => {
+  const marks = new Map();
+  const practice = new Practice(piece([[0, 48, "L"], [0, 60]]), { mode: "train" }, {
+    onMark: (notes, state) => {
+      for (const note of notes) {
+        if (state) marks.set(note.pitch, state);
+        else marks.delete(note.pitch);
+      }
+    },
+  });
+  practice.play();
+  strike(practice, 48);
+  strike(practice, 60);
+  assert.equal(marks.size, 2);
+
+  practice.configure({ hands: "R" });
+  assert.equal(marks.size, 0);
 });
 
 test("a section chosen on the map starts with its rests", () => {

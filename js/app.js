@@ -345,7 +345,6 @@ async function connect() {
 }
 
 function showPiano(names, problem = "No piano found. Connect it by USB and turn it on.") {
-  if (!names.length) for (const pitch of [...down.keys()]) onNote(pitch, false);
   $("piano").hidden = false;
   $("piano").classList.toggle("missing", !names.length);
   $("piano").textContent = names.length ? `Listening to ${names.join(", ")}` : problem;

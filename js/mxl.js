@@ -10,7 +10,11 @@ export const isZip = (bytes) => bytes[0] === 0x50 && bytes[1] === 0x4b;
 export async function readMxl(bytes) {
   const files = zipDirectory(bytes);
   const container = files.get("META-INF/container.xml");
-  const rootPath = container && (await unzip(bytes, container)).match(/<rootfile[^>]*full-path="([^"]+)"/)?.[1];
+  let rootPath;
+  if (container) {
+    const manifest = new DOMParser().parseFromString(await unzip(bytes, container), "application/xml");
+    rootPath = manifest.querySelector("rootfiles > rootfile[full-path]")?.getAttribute("full-path");
+  }
   const path = rootPath ?? [...files.keys()].find((n) => /\.(musicxml|xml)$/i.test(n) && !n.startsWith("META-INF"));
   if (!files.has(path)) throw new Error("This .mxl file contains no MusicXML score.");
   return unzip(bytes, files.get(path));
