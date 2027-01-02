@@ -86,12 +86,38 @@ export class Strip {
     this.score = score;
     this.current = null;
     const drawing = this.engrave(score.xml);
+    this.mountMeasures(drawing);
+    this.elements = new Map([...this.reel.querySelectorAll("g.note")].map((note) => [note.id, note]));
+    this.setAnchors(score);
+
+    for (const measure of this.measures) {
+      liftFingerings(measure.svg);
+      lowerHarmonies(measure.svg);
+      this.measureBounds(measure);
+    }
+    this.prepareTints();
+
+    const outlineOf = (id) => drawing.getElementById(id)?.getAttribute("d");
+    for (const { svg } of this.measures) mergeShapes(svg.firstChild, outlineOf);
+    this.signatures = signatureStates(score);
+    // Engraving a signature panel while the music plays would hold up the strip.
+    const uniqueSignatures = new Map(this.signatures.map((state) => [state.key, state]));
+    this.panels = new Map([...uniqueSignatures].map(([key, state]) => [key, this.buildPanel(state)]));
+    this.signatureKey = null;
+    this.resize();
+  }
+
+  /** Mounts each measure as its own SVG so the browser can measure and show them independently. */
+  mountMeasures(drawing) {
     const canvas = drawing.querySelector(".definition-scale");
     const [, , width, height] = canvas.getAttribute("viewBox").split(/\s+/).map(Number);
     this.unit = drawing.viewBox.baseVal.width / width; // engraving units to pixels
     this.height = height;
     const margin = canvas.querySelector(".page-margin");
     const [marginX, marginY] = translation(margin);
+    this.marginX = marginX;
+    this.marginY = marginY;
+    this.margins = margin.getAttribute("transform");
     const system = margin.querySelector(".system");
     const measures = [...system.querySelectorAll(":scope > .measure")];
 
@@ -99,7 +125,7 @@ export class Strip {
     this.measures = measures.map((measure) => {
       const { x, end } = staffLine(measure.querySelector(".staff"));
       const svg = svgElement("svg", { viewBox: `${x + marginX} 0 ${end - x} ${height}`, class: "measure-box" });
-      const group = svgElement("g", { class: "page-margin", transform: margin.getAttribute("transform") });
+      const group = svgElement("g", { class: "page-margin", transform: this.margins });
       group.append(measure);
       svg.append(group);
       const tints = document.createElement("div");
@@ -113,22 +139,10 @@ export class Strip {
     canvas.remove();
     drawing.classList.add("glyphs");
     this.reel.replaceChildren(drawing, ...this.shades, ...this.measures.flatMap((m) => [m.svg, m.tints]), this.approach, this.entry);
+  }
 
-    this.elements = new Map();
-    for (const note of this.reel.querySelectorAll("g.note")) this.elements.set(note.id, note);
-    this.marginX = marginX;
-    this.marginY = marginY;
-    this.setAnchors(score, marginX);
-    this.signatures = signatureStates(score);
-    for (const m of this.measures) {
-      liftFingerings(m.svg);
-      lowerHarmonies(m.svg);
-      const box = m.svg.firstChild.getBBox();
-      m.left = Math.min(m.x, box.x + marginX);
-      m.right = Math.max(m.end, box.x + marginX + box.width);
-      m.top = box.y + marginY;
-      m.bottom = m.top + box.height;
-    }
+  /** Saves note shapes and bounds for the coloured copies drawn during practice. */
+  prepareTints() {
     this.tints = new Map();
     this.boxes = new Map();
     for (const { svg, tints } of this.measures) {
@@ -136,27 +150,18 @@ export class Strip {
         const { x, y, width, height } = note.getBBox();
         this.boxes.set(note.id, {
           tints,
-          x: x + marginX - TINT_ROOM,
-          y: y + marginY - TINT_ROOM,
+          x: x + this.marginX - TINT_ROOM,
+          y: y + this.marginY - TINT_ROOM,
           width: width + 2 * TINT_ROOM,
           height: height + 2 * TINT_ROOM,
         });
       }
     }
-    this.margins = margin.getAttribute("transform");
-    for (const [id, note] of this.elements) this.elements.set(id, note.cloneNode(true)); // for the coloured copies
-    const outlineOf = (id) => drawing.getElementById(id)?.getAttribute("d");
-    for (const { svg } of this.measures) mergeShapes(svg.firstChild, outlineOf);
-    // engraving one of these while the music plays would hold up the strip
-    this.panels = new Map(this.signatures.map((state) => [state.key, state]));
-    for (const [key, state] of this.panels) this.panels.set(key, this.buildPanel(state));
-    this.signatureKey = null;
-    this.range = null;
-    this.resize();
+    for (const [id, note] of this.elements) this.elements.set(id, note.cloneNode(true));
   }
 
   /** Finds which place of the strip is under the playhead at each time. */
-  setAnchors(score, marginX) {
+  setAnchors(score) {
     const places = new Map();
     const keep = (time, x) => {
       const key = Math.round(time * 1e4) / 1e4;
@@ -165,7 +170,7 @@ export class Strip {
     for (const note of score.notes) {
       if (note.grace) continue;
       const head = this.elements.get(note.ids[0])?.querySelector(".notehead [transform], .notehead[transform]");
-      if (head) keep(note.onset, translation(head)[0] + marginX + HALF_NOTEHEAD);
+      if (head) keep(note.onset, translation(head)[0] + this.marginX + HALF_NOTEHEAD);
     }
     score.measures.forEach(({ start }, i) => {
       if (this.measures[i] && !places.has(Math.round(start * 1e4) / 1e4)) keep(start, this.measures[i].x + 2 * HALF_NOTEHEAD);
@@ -186,17 +191,20 @@ export class Strip {
   /** Re-measures each bar's bounding box after visibility toggles (e.g. hiding chords or fingerings). */
   recomputeBounds() {
     if (!this.score) return;
-    for (const m of this.measures) {
-      const prev = m.svg.style.display;
-      m.svg.style.display = "";
-      const box = m.svg.firstChild.getBBox();
-      m.svg.style.display = prev;
-      m.left = Math.min(m.x, box.x + this.marginX);
-      m.right = Math.max(m.end, box.x + this.marginX + box.width);
-      m.top = box.y + this.marginY;
-      m.bottom = m.top + box.height;
-    }
+    for (const measure of this.measures) this.measureBounds(measure);
     this.resize();
+  }
+
+  measureBounds(measure) {
+    const { svg, x, end } = measure;
+    const display = svg.style.display;
+    svg.style.display = ""; // even the measures outside the viewport need bounds
+    const box = svg.firstChild.getBBox();
+    svg.style.display = display;
+    measure.left = Math.min(x, box.x + this.marginX);
+    measure.right = Math.max(end, box.x + this.marginX + box.width);
+    measure.top = box.y + this.marginY;
+    measure.bottom = measure.top + box.height;
   }
 
   resize() {

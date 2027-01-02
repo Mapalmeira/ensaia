@@ -5,28 +5,27 @@ import { VerovioToolkit } from "../vendor/verovio/verovio.mjs";
 import { Keyboard } from "./keyboard.js";
 import { connectMidi, midiAllowed } from "./midi.js";
 import { isZip, readMxl } from "./mxl.js";
-import { LEARN, Practice } from "./practice.js";
+import { Practice } from "./practice.js";
+import { barsOf, practiceStatus } from "./practice-status.js";
 import { parseScore } from "./score.js";
 import { Strip } from "./strip.js";
+import { StripNavigation } from "./strip-navigation.js";
 
 const MAX_FRAME = 0.1; // s; a longer gap between frames means that the page was not running
-const CLICK = 4; // pixels that a pointer may move without dragging the strip
 const LINE = 30; // pixels per line, for mouse wheels that count in lines
-const FRICTION = 0.35; // s, time constant with which a thrown strip slows down
-const TOP_SPEED = 5000; // pixels per second at which it can be thrown
-const STILL = 30; // pixels per second below which it stops
-const SETTLE = 0.2; // s at rest after which practice moves to where the strip was left
 
 const $ = (id) => document.getElementById(id);
 const settings = $("settings");
+const stripElement = $("strip");
 const toolkit = createModule().then((module) => new VerovioToolkit(module));
 const down = new Map(); // pitch -> verdict on each key that is down: "right", "wrong" or "free"
 const keyboard = new Keyboard($("keyboard"), onNote);
 let strip;
 let practice;
-let browsing = null; // while the player looks for another place: {position, velocity, idle, grabbed}
+const navigation = new StripNavigation((position, pixels) => strip.dragged(position, pixels));
 let lastFrame = 0;
 let shownStatus = "";
+let wakeLockWanted = false;
 let wakeLock = null;
 
 // ------------------------------------------------------------------------------ opening a score
@@ -39,13 +38,13 @@ async function open(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const score = parseScore(isZip(bytes) ? await readMxl(bytes) : decode(bytes));
     const name = file.name.replace(/(\.fingered)?\.\w+$/, "");
-    strip ??= new Strip($("strip"), await toolkit);
+    strip ??= new Strip(stripElement, await toolkit);
     strip.zoom = view.zoom;
     practice = null;
     document.body.classList.add("ready");
     $("empty").hidden = true;
     $("practice").hidden = false; // before engraving, which measures what is drawn
-    browsing = null;
+    navigation.clear();
     strip.load(score);
     const pitches = score.notes.map((n) => n.pitch);
     keyboard.setRange(Math.min(...pitches), Math.max(...pitches));
@@ -242,7 +241,7 @@ function goToSection(index) {
 /** Changes the place of the practice, which goes on from there if it was not paused. */
 function jump(move) {
   const { playing } = practice;
-  browsing = null;
+  navigation.clear();
   strip.slide();
   move();
   if (playing) practice.play();
@@ -263,71 +262,49 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) practice?.pause();
 });
 
-const stripElement = $("strip");
+let dragPointer = null;
 stripElement.addEventListener("pointerdown", (e) => {
-  if (!practice || e.button) return;
+  if (!practice || e.button || dragPointer !== null) return;
   showMenu(false);
   stripElement.setPointerCapture(e.pointerId);
-  const from = place();
-  let last = { x: e.clientX, time: e.timeStamp };
-  let velocity = 0;
-  let moved = false;
-  if (browsing) Object.assign(browsing, { velocity: 0, grabbed: true });
-  const move = (event) => {
-    if (!moved && Math.abs(event.clientX - e.clientX) < CLICK) return;
-    moved = true;
-    stripElement.classList.add("dragging");
-    const seconds = Math.max(1, event.timeStamp - last.time) / 1000;
-    velocity = (velocity + (event.clientX - last.x) / seconds) / 2;
-    velocity = Math.max(-TOP_SPEED, Math.min(TOP_SPEED, velocity));
-    last = { x: event.clientX, time: event.timeStamp };
-    browsing = { position: strip.dragged(from, event.clientX - e.clientX), velocity: 0, idle: 0, grabbed: true };
-  };
-  const end = (event) => {
-    stripElement.removeEventListener("pointermove", move);
-    stripElement.classList.remove("dragging");
-    const held = event.timeStamp - last.time > MAX_FRAME * 1000; // it was stopped before it was released
-    if (browsing) Object.assign(browsing, { velocity: held ? 0 : velocity, idle: 0, grabbed: false });
-  };
-  stripElement.addEventListener("pointermove", move);
-  stripElement.addEventListener("lostpointercapture", end, { once: true });
+  dragPointer = e.pointerId;
+  navigation.startDrag(place(), e.clientX, e.timeStamp);
+});
+
+stripElement.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== dragPointer) return;
+  if (navigation.moveDrag(e.clientX, e.timeStamp)) stripElement.classList.add("dragging");
+});
+
+stripElement.addEventListener("lostpointercapture", (e) => {
+  if (e.pointerId !== dragPointer) return;
+  dragPointer = null;
+  navigation.endDrag(e.timeStamp);
+  stripElement.classList.remove("dragging");
 });
 
 stripElement.addEventListener("wheel", (e) => {
   if (!practice) return;
   e.preventDefault();
   const pixels = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? LINE : 1);
-  browsing = { position: strip.dragged(place(), -pixels), velocity: 0, idle: 0, grabbed: false };
+  navigation.scroll(place(), pixels);
 }, { passive: false });
 
 /** The position under the playhead. */
 function place() {
-  return browsing?.position ?? Math.max(0, practice.position);
-}
-
-/** Lets a thrown strip slow down and, once it has rested, practises from there. */
-function browse(seconds) {
-  if (browsing.grabbed) return;
-  if (Math.abs(browsing.velocity) > STILL) {
-    browsing.position = strip.dragged(browsing.position, browsing.velocity * seconds);
-    browsing.velocity *= Math.exp(-seconds / FRICTION);
-    return;
-  }
-  browsing.idle += seconds;
-  if (browsing.idle > SETTLE) settle();
+  return navigation.position ?? Math.max(0, practice.position);
 }
 
 function settle() {
-  if (!browsing) return;
-  const { position } = browsing;
-  jump(() => practice.goTo(position));
+  const position = navigation.position;
+  if (position !== null) jump(() => practice.goTo(position));
 }
 
 // ------------------------------------------------------------------------------ piano
 
 function onNote(pitch, isDown) {
   if (isDown) {
-    if (practice?.playing && !browsing?.grabbed) settle(); // during a pause, the piano does not move the page
+    if (practice?.playing && !navigation.grabbed) settle(); // during a pause, the piano does not move the page
     down.set(pitch, practice?.press(pitch) ?? "free");
   } else {
     down.delete(pitch);
@@ -371,72 +348,44 @@ function drawMap() {
   shownStatus = "";
 }
 
-/** The printed numbers of the bars of a section, such as "Bars 7–8, 5–6" where a repeat goes back. */
-function barsOf({ measures }) {
-  const runs = [];
-  for (const m of measures) {
-    if (runs.at(-1)?.at(-1).source === m.source - 1) runs.at(-1).push(m);
-    else runs.push([m]);
-  }
-  const names = runs.map((r) => (r.length > 1 ? `${r[0].number}–${r.at(-1).number}` : r[0].number));
-  return `${measures.length > 1 ? "Bars" : "Bar"} ${names.join(", ")}`;
-}
-
-/** What to tell the player: a headline and what to do. */
-function describe() {
-  const { phase, playing, rest, errors, allowed, finished, countdown } = practice;
-  const training = practice.options.mode === "train";
-  if (browsing) return [training ? barsOf(practice.sectionNear(browsing.position)) : "", ""];
-  if (!practice.steps.length) return ["This hand has no notes", "Choose the other one"];
-  if (finished) return ["End of the piece", "Press start to go again"];
-  if (!training) return ["", ""];
-  const bars = barsOf(practice.section);
-  if (rest && phase === LEARN) return [bars, "Every note found. Now in time"];
-  if (rest) return [bars, "Too many errors. Once more from the start"];
-  if (!playing) return [bars, "Press start. First find the notes, then play in time"];
-  if (phase === LEARN) return [bars, "Find the highlighted keys. The music waits"];
-  return [bars, countdown !== null ? "Get ready to play in time" : `In time. Errors: ${errors} of ${allowed} allowed`];
-}
-
-function drawStatus() {
-  const { mode, speed } = practice.options;
-  const [headline, detail] = describe();
-  const { start, end } = practice.section;
-  const bounds = mode === "train" && !browsing ? [start, end] : [0, 0]; // none while looking for another place
-  const active = mode === "train" && !browsing ? practice.sectionIndex : practice.sectionAt(place());
-  const pace = `${Math.round(speed * 100)}%  ♩ = ${Math.round(practice.tempo * speed)}`;
-  const status = JSON.stringify([headline, detail, active, bounds, [...practice.passed], practice.playing, mode, pace]);
-  if (status === shownStatus) return;
-  shownStatus = status;
+function drawStatus(status) {
+  const { headline, detail, announcement, bounds, active, pace, passed, playing, training } = status;
+  const signature = JSON.stringify({ ...status, passed: [...passed] });
+  if (signature === shownStatus) return;
+  shownStatus = signature;
   $("headline").textContent = headline;
   $("detail").textContent = detail;
   $("speed-value").textContent = pace;
   const { min, max, value, style } = settings.elements.speed;
   style.setProperty("--fill", `${((value - min) / (max - min)) * 100}%`);
-  $("toggle").setAttribute("aria-label", practice.playing ? "Pause" : "Start");
-  document.body.classList.toggle("playing", practice.playing);
-  for (const label of document.querySelectorAll(".training")) label.hidden = mode !== "train";
+  $("toggle").setAttribute("aria-label", playing ? "Pause" : "Start");
+  document.body.classList.toggle("playing", playing);
+  for (const label of document.querySelectorAll(".training")) label.hidden = !training;
   [...$("map").children].forEach((button, i) => {
-    const passed = practice.passed.has(i);
-    button.className = `${i === active ? "current" : ""} ${passed ? "passed" : ""}`;
+    const done = passed.has(i);
+    button.className = `${i === active ? "current" : ""} ${done ? "passed" : ""}`;
     button.toggleAttribute("aria-current", i === active);
-    button.setAttribute("aria-label", passed ? `${button.title}, done` : button.title);
+    button.setAttribute("aria-label", done ? `${button.title}, done` : button.title);
   });
-  // screen readers hear about changes of section and phase, but not about every error
-  const news = `${headline} ${detail.replace(/ Errors:.*/, "")}`.trim();
-  if ($("announcement").textContent !== news) $("announcement").textContent = news;
+  if ($("announcement").textContent !== announcement) $("announcement").textContent = announcement;
   strip.setSection(...bounds);
-  keepAwake(practice.playing);
 }
 
 /** The screen would otherwise turn off, since playing the piano does not count as using the computer. */
 async function keepAwake(awake) {
+  wakeLockWanted = awake;
   try {
-    if (awake && !wakeLock) wakeLock = await navigator.wakeLock?.request("screen");
-    else if (!awake && wakeLock) await wakeLock.release();
-    if (!awake || wakeLock?.released) wakeLock = null;
+    if (awake) {
+      const lock = await navigator.wakeLock?.request("screen");
+      if (!wakeLockWanted || wakeLock) await lock?.release();
+      else wakeLock = lock;
+    } else {
+      const lock = wakeLock;
+      wakeLock = null;
+      await lock?.release();
+    }
   } catch {
-    wakeLock = null; // refused, for example to save battery
+    // The browser can refuse a lock, for example to save battery.
   }
 }
 
@@ -445,18 +394,21 @@ function frame(now) {
   const seconds = Math.min(MAX_FRAME, (now - lastFrame) / 1000);
   lastFrame = now;
   if (practice) {
-    if (browsing) browse(seconds);
-    else practice.tick(seconds);
-    const targets = browsing ? [] : practice.targets();
-    drawStatus();
+    if (navigation.position === null) practice.tick(seconds);
+    else if (navigation.advance(seconds)) settle();
+    const preview = navigation.position;
+    const targets = preview === null ? practice.targets() : [];
+    drawStatus(practiceStatus(practice, preview));
     strip.setCurrent(targets);
-    const countingIn = !browsing && practice.countdown !== null;
-    strip.draw(browsing?.position ?? practice.position, seconds, countingIn ? practice.startAt : null);
+    const countingIn = preview === null && practice.countdown !== null;
+    strip.draw(preview ?? practice.position, seconds, countingIn ? practice.startAt : null);
     keyboard.show(targets, down);
     $("count").textContent = countingIn ? practice.countdown : "";
   } else {
     keyboard.show([], down);
   }
+  const awake = practice?.playing ?? false;
+  if (awake !== wakeLockWanted) keepAwake(awake);
 }
 
 const observer = new ResizeObserver(() => {
