@@ -38,56 +38,62 @@
 
     <form id="settings">
       <div class="controls">
-        <fieldset>
-          <legend>Mode</legend>
-          <div class="segments">
-            <label><input type="radio" name="mode" value="play" checked><span>Play through</span></label>
-            <label><input type="radio" name="mode" value="train"><span>Train</span></label>
+        <div class="control-group" role="group" aria-label="Practice">
+          <span class="group-label">Practice</span>
+          <fieldset>
+            <legend>Mode</legend>
+            <div class="segments">
+              <label><input type="radio" name="mode" value="play" checked><span>Play through</span></label>
+              <label><input type="radio" name="mode" value="train"><span>Train</span></label>
+            </div>
+          </fieldset>
+          <label class="field"><span class="name">Speed</span>
+            <input type="range" name="speed" min="25" max="100" step="5" value="100">
+            <output id="speed-value"></output>
+          </label>
+          <fieldset>
+            <legend>Hands</legend>
+            <div class="segments">
+              <label><input type="radio" name="hands" value="L"><span><i class="sample hand-L"></i>Left</span></label>
+              <label><input type="radio" name="hands" value="both" checked><span>Both</span></label>
+              <label><input type="radio" name="hands" value="R"><span><i class="sample hand-R"></i>Right</span></label>
+            </div>
+          </fieldset>
+          <label class="field training" hidden><span class="name">Section</span>
+            <select name="sectionSize">
+              <option value="1">1 bar</option><option value="2">2 bars</option><option value="4" selected>4 bars</option><option value="8">8 bars</option>
+            </select>
+          </label>
+          <label class="field training" hidden><span class="name">Errors allowed</span>
+            <select name="allowedErrors"><option value="0.1">10%</option><option value="0.2" selected>20%</option><option value="0.3">30%</option></select>
+          </label>
+        </div>
+        <div class="control-group display-group" role="group" aria-label="Display">
+          <span class="group-label">Display</span>
+          <div class="field show-field" role="group" aria-label="Show annotations">
+            <span class="name">Show</span>
+            <div class="segments toggles">
+              <label><input type="checkbox" name="chords" checked><span>Chords</span></label>
+              <label><input type="checkbox" name="fingers" checked><span>Fingers</span></label>
+            </div>
           </div>
-        </fieldset>
-        <label class="field"><span class="name">Speed</span>
-          <input type="range" name="speed" min="25" max="100" step="5" value="100">
-          <output id="speed-value"></output>
-        </label>
-        <fieldset>
-          <legend>Hands</legend>
-          <div class="segments">
-            <label><input type="radio" name="hands" value="L"><span><i class="sample hand-L"></i>Left</span></label>
-            <label><input type="radio" name="hands" value="both" checked><span>Both</span></label>
-            <label><input type="radio" name="hands" value="R"><span><i class="sample hand-R"></i>Right</span></label>
-          </div>
-        </fieldset>
-        <label class="field training" hidden><span class="name">Section</span>
-          <select name="sectionSize">
-            <option value="1">1 bar</option><option value="2">2 bars</option><option value="4" selected>4 bars</option><option value="8">8 bars</option>
-          </select>
-        </label>
-        <label class="field training" hidden><span class="name">Errors allowed</span>
-          <select name="allowedErrors"><option value="0.1">10%</option><option value="0.2" selected>20%</option><option value="0.3">30%</option></select>
-        </label>
-        <fieldset>
-          <legend>Display</legend>
-          <div class="segments toggles">
-            <label><input type="checkbox" name="chords" checked><span>Chords</span></label>
-            <label><input type="checkbox" name="fingers" checked><span>Fingers</span></label>
-          </div>
-        </fieldset>
-        <div class="field zoom-control" role="group" aria-label="Zoom">
-          <span class="name">Zoom</span>
-          <div class="zoom-stepper">
-            <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
-            <button type="button" id="zoom-reset" aria-label="Reset zoom" title="Reset zoom"><span id="zoom-value">100%</span></button>
-            <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+          <div class="field zoom-control" role="group" aria-label="Zoom">
+            <span class="name">Zoom</span>
+            <div class="zoom-stepper">
+              <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+              <button type="button" id="zoom-reset" aria-label="Reset zoom" title="Reset zoom"><span id="zoom-value">100%</span></button>
+              <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+            </div>
           </div>
         </div>
-      </div>
-      <div class="connection">
-        <span id="piano" role="status" hidden></span>
-        <button type="button" id="connect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM9 5v14M15 5v14M7.5 5v8h3V5M13.5 5v8h3V5"/></svg>Connect piano</button>
       </div>
     </form>
 
     <div class="actions">
+      <div class="connection">
+        <span id="piano" role="status" hidden></span>
+        <button type="button" id="connect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM9 5v14M15 5v14M7.5 5v8h3V5M13.5 5v8h3V5"/></svg><span>Connect piano</span></button>
+      </div>
       <button type="button" class="icon" id="keyboard-toggle" aria-label="Hide keyboard" title="Hide keyboard" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM9 5v14M15 5v14M7.5 5v8h3V5M13.5 5v8h3V5"/></svg></button>
       <a class="icon" id="source" href="https://github.com/Mapalmeira/ensaia" aria-label="Source code on GitHub" title="Source code on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
       <button type="button" class="icon" id="fullscreen" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>

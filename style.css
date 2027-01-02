@@ -96,13 +96,16 @@ h1 { font-size: 1.15rem; font-weight: 650; line-height: 1.3; }
 #toggle svg { display: block; fill: var(--frame); }
 body.playing .play-icon, body:not(.playing) .pause-icon { display: none; }
 
-.actions { grid-area: actions; justify-self: end; display: flex; }
+.actions { grid-area: actions; justify-self: end; display: flex; align-items: center; min-width: 0; }
 #menu { display: none; }
 
 /* the parts of the form take places of their own in the frame */
 #settings { display: contents; }
-.controls { grid-area: controls; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1.75rem; padding: 0.6rem 0 0.15rem; }
-.connection { grid-area: actions; display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; min-width: 0; margin-right: 8.75rem; }
+.controls { grid-area: controls; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1.25rem; padding: 0.6rem 0 0.15rem; }
+.control-group { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1.25rem; }
+.display-group { padding-left: 1.25rem; border-left: 1px solid rgb(127 151 198 / 35%); }
+.group-label { display: none; color: var(--quiet); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.connection { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; min-width: 0; margin-right: 0.35rem; }
 
 fieldset { display: contents; }
 .controls legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -114,6 +117,7 @@ fieldset { display: contents; }
 .segments input:checked + span { background: var(--on-frame); color: var(--frame); font-weight: 600; }
 .segments input:focus-visible + span { outline: 3px solid var(--accent); }
 .toggles { gap: 3px; }
+.toggles input:checked + span::before { content: "✓"; font-weight: 700; }
 .zoom-stepper { display: flex; align-items: center; padding: 3px; border-radius: 999px; background: var(--raised); }
 .zoom-stepper button { display: grid; place-items: center; min-width: 1.9rem; height: 1.85rem; padding: 0 0.45rem; border: 0; border-radius: 999px; background: none; color: var(--on-frame); font-weight: 600; font-variant-numeric: tabular-nums; }
 .zoom-stepper button:hover { background: rgb(255 255 255 / 14%); }
@@ -274,10 +278,14 @@ body.keyboard-hidden #keyboard { display: none; }
   .transport .icon { display: none; }
   body.ready #source { display: none; }
   #toggle { width: 2.25rem; height: 2.25rem; padding: 0.55rem; }
-  .piece { flex-direction: row-reverse; justify-content: space-between; margin-right: -0.6rem; }
+  .piece { flex-direction: row-reverse; justify-content: space-between; }
   .piece .icon { background: none; }
   h1 { font-size: 0.9rem; line-height: 1.2; }
   .names p { font-size: 0.8rem; line-height: 1.2; }
+  .connection { margin-right: 0.25rem; }
+  #connect { padding: 0.25rem 0.6rem; font-size: 0.8rem; white-space: nowrap; }
+  #connect svg { width: 1.1rem; height: 1.1rem; }
+  #piano { max-width: 9rem; overflow: hidden; font-size: 0.8rem; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
   #menu { display: grid; }
   #menu[aria-expanded="true"] { background: var(--accent); color: var(--frame); }
   #map { gap: 2px; margin: 0 -0.5rem; padding: 0.2rem 0.5rem 0.25rem; }
@@ -287,16 +295,18 @@ body.keyboard-hidden #keyboard { display: none; }
   #settings { position: absolute; top: 100%; right: 0; display: none; width: min(30rem, 100%); max-height: calc(100dvh - 3.5rem); padding: 0.75rem 1rem 1rem; overflow-y: auto; border-radius: 0 0 0 14px; background: var(--frame); box-shadow: 0 12px 28px rgb(10 20 45 / 45%); }
   body.menu-open header { z-index: 2; }
   body.menu-open #settings { display: block; }
-  .controls { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0.6rem; padding: 0; }
+  .controls { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0.85rem; padding: 0; }
+  .control-group { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0.6rem; }
+  .display-group { padding: 0.75rem 0 0; border-top: 1px solid rgb(127 151 198 / 30%); border-left: 0; }
+  .group-label { display: block; }
   .controls .segments { width: 100%; }
+  .show-field .segments { width: auto; }
   .segments label { flex: 1; }
   .segments span { justify-content: center; padding-inline: 0.4rem; }
+  .show-field .segments span { padding-inline: 0.8rem; }
   .field { justify-content: space-between; }
   .field input { flex: 1; }
   output { min-width: 0; }
-  .connection { justify-content: space-between; margin: 0.75rem 0 0; }
-  body:not(.ready) .connection { margin-top: 0; }
-  #piano { font-size: 0.9rem; text-align: left; }
 
   #keyboard { height: clamp(3rem, 17vh, 9rem); border-top-width: 3px; }
   .key.white[data-name]::after { font-size: 0.6rem; line-height: 1.3; }
