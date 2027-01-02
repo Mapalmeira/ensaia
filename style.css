@@ -53,7 +53,7 @@ header {
   position: relative;
   z-index: 0;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   grid-template-areas: "piece transport actions" "controls controls controls" "map map map";
   align-items: center;
   gap: 0 1.5rem;
@@ -117,11 +117,12 @@ fieldset { display: contents; }
 .segments input:checked + span { background: var(--on-frame); color: var(--frame); font-weight: 600; }
 .segments input:focus-visible + span { outline: 3px solid var(--accent); }
 .toggles { gap: 3px; }
-.toggles input:checked + span::before { content: "✓"; font-weight: 700; }
+.toggles span::before { content: "✓"; display: inline-block; width: 0.9em; font-weight: 700; opacity: 0; }
+.toggles input:checked + span::before { opacity: 1; }
 .zoom-stepper { display: flex; align-items: center; padding: 3px; border-radius: 999px; background: var(--raised); }
-.zoom-stepper button { display: grid; place-items: center; min-width: 1.9rem; height: 1.85rem; padding: 0 0.45rem; border: 0; border-radius: 999px; background: none; color: var(--on-frame); font-weight: 600; font-variant-numeric: tabular-nums; }
+.zoom-stepper button { display: grid; place-items: center; min-width: 2rem; padding: 0.3rem 0.55rem; border: 0; border-radius: 999px; background: none; color: var(--on-frame); font-weight: 600; font-variant-numeric: tabular-nums; }
 .zoom-stepper button:hover { background: rgb(255 255 255 / 14%); }
-#zoom-reset { min-width: 3.3rem; font-size: 0.9rem; font-weight: 500; }
+#zoom-reset { min-width: 3.4rem; font-weight: 500; }
 #keyboard-toggle.state-hidden { opacity: 0.55; }
 .sample { width: 0.95rem; height: 0.95rem; border: 1.5px solid var(--on-frame); border-radius: 3px; background: var(--stripes, none) var(--hand); }
 input:checked + span .sample { border-color: var(--frame); }
@@ -137,7 +138,7 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 
 #connect { display: flex; flex: none; align-items: center; gap: 0.5rem; padding: 0.4rem 1rem; border: 1px solid var(--edge); border-radius: 999px; background: none; color: var(--on-frame); }
 #connect:hover { border-color: var(--on-frame); background: var(--raised); }
-#piano { min-width: 0; color: var(--on-frame); line-height: 1.3; }
+#piano { min-width: 0; overflow: hidden; color: var(--on-frame); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 #piano:not(.missing)::before { content: "✓ "; color: var(--accent); font-weight: 700; }
 #piano.missing { color: #ffc9a3; text-align: right; }
 
@@ -152,10 +153,19 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 body:not(.ready) :is(.transport, .controls, #map) { display: none; }
 body:not(.ready) header { padding-bottom: 0.6rem; }
 
+/* Desktop wide enough to place Hands dead-center directly beneath the play button without clipping. */
+@media (min-width: 1500px) and (min-height: 501px) {
+  .controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0 1.25rem; }
+  .practice-left { justify-self: end; flex-wrap: nowrap; }
+  .hands-control { display: block; margin: 0; padding: 0; border: 0; justify-self: center; }
+  .hands-control .segments { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .hands-control .segments span { justify-content: center; }
+  .display-group { justify-self: start; flex-wrap: nowrap; }
+}
+
 /* With room to spare, the piece and the piano stand beside both rows of controls instead of only the first. */
 @media (min-width: 2000px) and (min-height: 501px) {
   header { grid-template-areas: "piece transport actions" "piece controls actions" "map map map"; }
-  .controls, .control-group { flex-wrap: nowrap; }
 }
 
 /* ---------------------------------------------------------------- music */
@@ -279,14 +289,15 @@ body.keyboard-hidden #keyboard { display: none; }
   .transport .icon { display: none; }
   body.ready #source { display: none; }
   #toggle { width: 2.25rem; height: 2.25rem; padding: 0.55rem; }
-  .piece { flex-direction: row-reverse; justify-content: space-between; }
+  .piece { flex-direction: row-reverse; justify-content: space-between; margin-right: -0.6rem; }
   .piece .icon { background: none; }
   h1 { font-size: 0.9rem; line-height: 1.2; }
   .names p { font-size: 0.8rem; line-height: 1.2; }
-  .connection { margin-right: 0.25rem; }
-  #connect { padding: 0.25rem 0.6rem; font-size: 0.8rem; white-space: nowrap; }
-  #connect svg { width: 1.1rem; height: 1.1rem; }
-  #piano { max-width: 9rem; overflow: hidden; font-size: 0.8rem; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+  .connection { gap: 0; margin-right: 0; }
+  #connect { width: 2.25rem; height: 2.25rem; min-height: 0; padding: 0; justify-content: center; border: 0; border-radius: 50%; }
+  #connect svg { width: 1.35rem; height: 1.35rem; }
+  #connect span { display: none; }
+  #piano { max-width: 8rem; margin-right: 0.25rem; overflow: hidden; font-size: 0.8rem; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
   #menu { display: grid; }
   #menu[aria-expanded="true"] { background: var(--accent); color: var(--frame); }
   #map { gap: 2px; margin: 0 -0.5rem; padding: 0.2rem 0.5rem 0.25rem; }
