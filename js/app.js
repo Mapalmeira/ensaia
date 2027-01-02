@@ -95,7 +95,6 @@ addEventListener("drop", (e) => {
 // ------------------------------------------------------------------------------ settings
 
 const VIEW_STORAGE_KEY = "ensaia.view";
-const KEYBOARD_MODES = ["normal", "compact", "hidden"];
 const ZOOM_MIN = 0.75;
 const ZOOM_MAX = 1.5;
 const ZOOM_STEP = 0.1;
@@ -104,13 +103,13 @@ function loadView() {
   try {
     const saved = JSON.parse(localStorage.getItem(VIEW_STORAGE_KEY) || "{}");
     return {
-      keyboard: KEYBOARD_MODES.includes(saved.keyboard) ? saved.keyboard : "normal",
+      keyboard: saved.keyboard !== false && saved.keyboard !== "hidden",
       chords: saved.chords !== false,
       fingers: saved.fingers !== false,
       zoom: typeof saved.zoom === "number" ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, saved.zoom)) : 1,
     };
   } catch {
-    return { keyboard: "normal", chords: true, fingers: true, zoom: 1 };
+    return { keyboard: true, chords: true, fingers: true, zoom: 1 };
   }
 }
 
@@ -127,16 +126,16 @@ function saveView() {
 function applyView({ recompute = false } = {}) {
   document.body.classList.toggle("hide-harm", !view.chords);
   document.body.classList.toggle("hide-fing", !view.fingers);
-  document.body.classList.toggle("keyboard-compact", view.keyboard === "compact");
-  document.body.classList.toggle("keyboard-hidden", view.keyboard === "hidden");
+  document.body.classList.toggle("keyboard-hidden", !view.keyboard);
   settings.elements.chords.checked = view.chords;
   settings.elements.fingers.checked = view.fingers;
   $("zoom-value").textContent = `${Math.round(view.zoom * 100)}%`;
   const kbBtn = $("keyboard-toggle");
-  kbBtn.classList.toggle("state-compact", view.keyboard === "compact");
-  kbBtn.classList.toggle("state-hidden", view.keyboard === "hidden");
-  kbBtn.setAttribute("aria-label", `Keyboard size: ${view.keyboard}`);
-  kbBtn.title = `Keyboard: ${view.keyboard} (click to cycle)`;
+  kbBtn.classList.toggle("state-hidden", !view.keyboard);
+  kbBtn.setAttribute("aria-pressed", String(view.keyboard));
+  const label = view.keyboard ? "Hide keyboard" : "Show keyboard";
+  kbBtn.setAttribute("aria-label", label);
+  kbBtn.title = label;
   if (strip) {
     strip.zoom = view.zoom;
     if (recompute) strip.recomputeBounds();
@@ -167,8 +166,7 @@ settings.addEventListener("input", (e) => {
 settings.addEventListener("submit", (e) => e.preventDefault());
 
 $("keyboard-toggle").addEventListener("click", () => {
-  const next = (KEYBOARD_MODES.indexOf(view.keyboard) + 1) % KEYBOARD_MODES.length;
-  view.keyboard = KEYBOARD_MODES[next];
+  view.keyboard = !view.keyboard;
   saveView();
   applyView();
 });
