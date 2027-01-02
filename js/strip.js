@@ -19,13 +19,16 @@ const CROSS = 200; // half the size of the cross over a missed note, in the unit
 const FILL = 0.98; // share of the height of the strip that the music may take
 const SHORT = 350; // pixels of height below which the size of the notes matters more than showing every extreme
 const RARE = 0.05; // share of the measures that may then be cut off above, and below
-const MAX_SCALE = 1.15; // screen pixels per pixel of the engraving
+const MAX_SCALE = 1.45; // screen pixels per pixel of the engraving
 const MIN_MEASURES = 1.3; // that a narrow screen must show
 const GLIDE = 0.09; // s, time constant with which a jump settles
 const NEAR = [0.4, 1]; // widths of the window, before and after the playhead, displayed
 const NOTE_ROOM = 3 * HALF_NOTEHEAD; // left of the middle of a note where a section starts or ends within a measure
 const TINT_ROOM = 60; // around the coloured copy of a note, in the units of the engraving
 const FINGER_GAP = 40; // between a fingering and a stem, in the units of the engraving
+const HARM_SCALE = 0.78; // chord symbol size relative to Verovio's default
+const HARM_GAP = 140; // clearance above local measure content, in engraving units
+const HARM_STAFF_GAP = 260; // minimum clearance above the top line of staff 1
 const ENGRAVING = {
   breaks: "none",
   header: "none",
@@ -68,6 +71,7 @@ export class Strip {
     this.shades = [...element.querySelectorAll(".shade")];
     this.glide = 0;
     this.bounds = [0, 0];
+    this.zoom = 1;
   }
 
   engrave(xml) {
@@ -112,10 +116,13 @@ export class Strip {
 
     this.elements = new Map();
     for (const note of this.reel.querySelectorAll("g.note")) this.elements.set(note.id, note);
+    this.marginX = marginX;
+    this.marginY = marginY;
     this.setAnchors(score, marginX);
     this.signatures = signatureStates(score);
     for (const m of this.measures) {
       liftFingerings(m.svg);
+      lowerHarmonies(m.svg);
       const box = m.svg.firstChild.getBBox();
       m.left = Math.min(m.x, box.x + marginX);
       m.right = Math.max(m.end, box.x + marginX + box.width);
@@ -171,6 +178,27 @@ export class Strip {
     this.path = curve(anchors, SLACK, BLEND);
   }
 
+  setZoom(zoom) {
+    this.zoom = zoom;
+    this.resize();
+  }
+
+  /** Re-measures each bar's bounding box after visibility toggles (e.g. hiding chords or fingerings). */
+  recomputeBounds() {
+    if (!this.score) return;
+    for (const m of this.measures) {
+      const prev = m.svg.style.display;
+      m.svg.style.display = "";
+      const box = m.svg.firstChild.getBBox();
+      m.svg.style.display = prev;
+      m.left = Math.min(m.x, box.x + this.marginX);
+      m.right = Math.max(m.end, box.x + this.marginX + box.width);
+      m.top = box.y + this.marginY;
+      m.bottom = m.top + box.height;
+    }
+    this.resize();
+  }
+
   resize() {
     if (!this.score) return;
     const { clientWidth, clientHeight } = this.element;
@@ -178,11 +206,12 @@ export class Strip {
     const top = quantile(this.measures.map((m) => m.top), cut);
     const bottom = quantile(this.measures.map((m) => m.bottom), 1 - cut);
     const measureWidth = ((this.measures.at(-1).end - this.measures[0].x) / this.measures.length) * this.unit;
-    this.scale = this.unit * Math.min(
+    const fit = Math.min(
       (clientHeight * FILL) / ((bottom - top) * this.unit),
       clientWidth / (MIN_MEASURES * measureWidth),
       MAX_SCALE,
     );
+    this.scale = this.unit * Math.min(fit * this.zoom, MAX_SCALE * 1.4);
     this.playhead = clientWidth * PLAYHEAD;
     this.margin = clientWidth * MARGIN;
     this.reel.style.left = `${this.margin}px`;
@@ -455,5 +484,39 @@ function liftFingerings(svg) {
       const move = above ? stack.top - FINGER_GAP - mark.bottom : stack.bottom + FINGER_GAP - mark.top;
       mark.element.setAttribute("transform", `translate(0, ${move})`);
     }
+  }
+}
+
+/** Verovio places all chord symbols in a single-system strip at one global height, clearing the tallest note
+ *  anywhere in the piece. Shrinks them proportionally and lowers each measure's chord symbols to sit just above
+ *  that measure's local content, freeing vertical space for the music. */
+function lowerHarmonies(svg) {
+  const harms = [...svg.querySelectorAll(".harm")];
+  if (!harms.length) return;
+  for (const harm of harms) {
+    for (const span of harm.querySelectorAll("tspan[font-size]")) {
+      const size = parseFloat(span.getAttribute("font-size"));
+      if (size > 0) span.setAttribute("font-size", `${Math.round(size * HARM_SCALE)}px`);
+    }
+  }
+  const staff = svg.querySelector(".staff");
+  const measure = svg.querySelector(".measure");
+  if (!staff || !measure) return;
+  let ceiling = staffLine(staff).y - HARM_STAFF_GAP;
+  for (const el of measure.children) {
+    if (el.classList.contains("harm")) continue;
+    const box = el.getBBox();
+    if (!box.width || !box.height) continue;
+    const dy = el.getAttribute("transform")?.includes("translate") ? translation(el)[1] : 0;
+    ceiling = Math.min(ceiling, box.y + dy - HARM_GAP);
+  }
+  for (const harm of harms) {
+    const prev = harm.style.display;
+    harm.style.display = "inline";
+    const box = harm.getBBox();
+    harm.style.display = prev;
+    if (!box.height) continue;
+    const shift = ceiling - (box.y + box.height);
+    if (Math.abs(shift) > 1) harm.setAttribute("transform", `translate(0, ${shift})`);
   }
 }

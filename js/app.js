@@ -40,6 +40,7 @@ async function open(file) {
     const score = parseScore(isZip(bytes) ? await readMxl(bytes) : decode(bytes));
     const name = file.name.replace(/(\.fingered)?\.\w+$/, "");
     strip ??= new Strip($("strip"), await toolkit);
+    strip.zoom = view.zoom;
     practice = null;
     document.body.classList.add("ready");
     $("empty").hidden = true;
@@ -93,17 +94,94 @@ addEventListener("drop", (e) => {
 
 // ------------------------------------------------------------------------------ settings
 
+const VIEW_STORAGE_KEY = "ensaia.view";
+const KEYBOARD_MODES = ["normal", "compact", "hidden"];
+const ZOOM_MIN = 0.75;
+const ZOOM_MAX = 1.5;
+const ZOOM_STEP = 0.1;
+
+function loadView() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEW_STORAGE_KEY) || "{}");
+    return {
+      keyboard: KEYBOARD_MODES.includes(saved.keyboard) ? saved.keyboard : "normal",
+      chords: saved.chords !== false,
+      fingers: saved.fingers !== false,
+      zoom: typeof saved.zoom === "number" ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, saved.zoom)) : 1,
+    };
+  } catch {
+    return { keyboard: "normal", chords: true, fingers: true, zoom: 1 };
+  }
+}
+
+const view = loadView();
+
+function saveView() {
+  try {
+    localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify(view));
+  } catch {
+    // storage disabled
+  }
+}
+
+function applyView({ recompute = false } = {}) {
+  document.body.classList.toggle("hide-harm", !view.chords);
+  document.body.classList.toggle("hide-fing", !view.fingers);
+  document.body.classList.toggle("keyboard-compact", view.keyboard === "compact");
+  document.body.classList.toggle("keyboard-hidden", view.keyboard === "hidden");
+  settings.elements.chords.checked = view.chords;
+  settings.elements.fingers.checked = view.fingers;
+  $("zoom-value").textContent = `${Math.round(view.zoom * 100)}%`;
+  const kbBtn = $("keyboard-toggle");
+  kbBtn.classList.toggle("state-compact", view.keyboard === "compact");
+  kbBtn.classList.toggle("state-hidden", view.keyboard === "hidden");
+  kbBtn.setAttribute("aria-label", `Keyboard size: ${view.keyboard}`);
+  kbBtn.title = `Keyboard: ${view.keyboard} (click to cycle)`;
+  if (strip) {
+    strip.zoom = view.zoom;
+    if (recompute) strip.recomputeBounds();
+    else strip.resize();
+  }
+  keyboard.layOut();
+}
+
+applyView();
+
 function readSettings() {
   const { mode, hands, speed, sectionSize, allowedErrors } = Object.fromEntries(new FormData(settings));
   return { mode, hands, speed: speed / 100, sectionSize: Number(sectionSize), allowedErrors: Number(allowedErrors) };
 }
 
-settings.addEventListener("input", () => {
+settings.addEventListener("input", (e) => {
+  if (e.target.name === "chords" || e.target.name === "fingers") {
+    view.chords = settings.elements.chords.checked;
+    view.fingers = settings.elements.fingers.checked;
+    saveView();
+    applyView({ recompute: true });
+    return;
+  }
   if (!practice) return;
   practice.configure(readSettings());
   drawMap();
 });
 settings.addEventListener("submit", (e) => e.preventDefault());
+
+$("keyboard-toggle").addEventListener("click", () => {
+  const next = (KEYBOARD_MODES.indexOf(view.keyboard) + 1) % KEYBOARD_MODES.length;
+  view.keyboard = KEYBOARD_MODES[next];
+  saveView();
+  applyView();
+});
+
+function setZoom(next) {
+  view.zoom = Math.round(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next)) * 100) / 100;
+  saveView();
+  applyView();
+}
+
+$("zoom-out").addEventListener("click", () => setZoom(view.zoom - ZOOM_STEP));
+$("zoom-in").addEventListener("click", () => setZoom(view.zoom + ZOOM_STEP));
+$("zoom-reset").addEventListener("click", () => setZoom(1));
 
 // ------------------------------------------------------------------------------ small screens
 

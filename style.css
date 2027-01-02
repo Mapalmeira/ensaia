@@ -102,7 +102,7 @@ body.playing .play-icon, body:not(.playing) .pause-icon { display: none; }
 /* the parts of the form take places of their own in the frame */
 #settings { display: contents; }
 .controls { grid-area: controls; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 1.75rem; padding: 0.6rem 0 0.15rem; }
-.connection { grid-area: actions; display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; min-width: 0; margin-right: 6rem; }
+.connection { grid-area: actions; display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; min-width: 0; margin-right: 8.75rem; }
 
 fieldset { display: contents; }
 .controls legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -113,6 +113,13 @@ fieldset { display: contents; }
 .segments span { display: flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.95rem; border-radius: 999px; color: var(--on-frame); white-space: nowrap; }
 .segments input:checked + span { background: var(--on-frame); color: var(--frame); font-weight: 600; }
 .segments input:focus-visible + span { outline: 3px solid var(--accent); }
+.toggles { gap: 3px; }
+.zoom-stepper { display: flex; align-items: center; padding: 3px; border-radius: 999px; background: var(--raised); }
+.zoom-stepper button { display: grid; place-items: center; min-width: 1.9rem; height: 1.85rem; padding: 0 0.45rem; border: 0; border-radius: 999px; background: none; color: var(--on-frame); font-weight: 600; font-variant-numeric: tabular-nums; }
+.zoom-stepper button:hover { background: rgb(255 255 255 / 14%); }
+#zoom-reset { min-width: 3.3rem; font-size: 0.9rem; font-weight: 500; }
+#keyboard-toggle.state-compact { background: var(--raised); color: var(--accent); }
+#keyboard-toggle.state-hidden { opacity: 0.55; }
 .sample { width: 0.95rem; height: 0.95rem; border: 1.5px solid var(--on-frame); border-radius: 3px; background: var(--stripes, none) var(--hand); }
 input:checked + span .sample { border-color: var(--frame); }
 
@@ -184,6 +191,10 @@ body.dropping main { background: var(--room); }
 .reel { position: absolute; top: 0; bottom: 0; background: var(--paper); }
 .reel .glyphs { position: absolute; width: 0; height: 0; }
 .measure-box, .tint { position: absolute; overflow: visible; color: var(--ink); fill: var(--ink); }
+.harm { fill: var(--muted); color: var(--muted); font-weight: 600; }
+.mNum { fill: var(--muted); color: var(--muted); }
+body.hide-harm .harm { display: none; }
+body.hide-fing .fing { display: none; }
 .shade { position: absolute; top: 0; bottom: 0; background: var(--room); opacity: 0.6; }
 
 .rail { position: absolute; top: 0; bottom: 0; left: 0; pointer-events: none; }
@@ -224,6 +235,10 @@ body.dropping main { background: var(--room); }
   -webkit-user-select: none;
   user-select: none;
 }
+body.keyboard-compact #keyboard { height: clamp(3.5rem, 11vh, 6.5rem); border-top-width: 3px; }
+body.keyboard-compact .key.white[data-name]::after { font-size: 0.6rem; line-height: 1.3; }
+body.keyboard-compact .key span { font-size: 0.85rem; }
+body.keyboard-hidden #keyboard { display: none; }
 
 .key { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; border-radius: 0 0 4px 4px; }
 .key span { font-size: clamp(0.8rem, 1.5vw, 1.4rem); font-weight: 700; line-height: 1.5; }
