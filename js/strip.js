@@ -87,7 +87,6 @@ export class Strip {
     this.current = null;
     const drawing = this.engrave(score.xml);
     this.mountMeasures(drawing);
-    this.elements = new Map([...this.reel.querySelectorAll("g.note")].map((note) => [note.id, note]));
     this.setAnchors(score);
 
     for (const measure of this.measures) {
@@ -144,12 +143,15 @@ export class Strip {
   /** Saves note shapes and bounds for the coloured copies drawn during practice. */
   prepareTints() {
     this.tints = new Map();
-    this.boxes = new Map();
+    this.tintSources = new Map();
     for (const { svg, tints } of this.measures) {
       for (const note of svg.querySelectorAll("g.note")) {
         const { x, y, width, height } = note.getBBox();
-        this.boxes.set(note.id, {
-          tints,
+        const template = note.cloneNode(true);
+        template.removeAttribute("id");
+        this.tintSources.set(note.id, {
+          template,
+          layer: tints,
           x: x + this.marginX - TINT_ROOM,
           y: y + this.marginY - TINT_ROOM,
           width: width + 2 * TINT_ROOM,
@@ -157,11 +159,11 @@ export class Strip {
         });
       }
     }
-    for (const [id, note] of this.elements) this.elements.set(id, note.cloneNode(true));
   }
 
   /** Finds which place of the strip is under the playhead at each time. */
   setAnchors(score) {
+    const notesById = new Map([...this.reel.querySelectorAll("g.note")].map((note) => [note.id, note]));
     const places = new Map();
     const keep = (time, x) => {
       const key = Math.round(time * 1e4) / 1e4;
@@ -169,7 +171,7 @@ export class Strip {
     };
     for (const note of score.notes) {
       if (note.grace) continue;
-      const head = this.elements.get(note.ids[0])?.querySelector(".notehead [transform], .notehead[transform]");
+      const head = notesById.get(note.ids[0])?.querySelector(".notehead [transform], .notehead[transform]");
       if (head) keep(note.onset, translation(head)[0] + this.marginX + HALF_NOTEHEAD);
     }
     score.measures.forEach(({ start }, i) => {
@@ -181,11 +183,6 @@ export class Strip {
       if (!anchors.length || x > anchors.at(-1)[1]) anchors.push([time, x]);
     }
     this.path = curve(anchors, SLACK, BLEND);
-  }
-
-  setZoom(zoom) {
-    this.zoom = zoom;
-    this.resize();
   }
 
   /** Re-measures each bar's bounding box after visibility toggles (e.g. hiding chords or fingerings). */
@@ -309,7 +306,7 @@ export class Strip {
 
   /** Switches classes of a note, which give its coloured copy its colour. Without any, there is no copy. */
   colour(id, classes) {
-    if (!this.elements.has(id)) return;
+    if (!this.tintSources.has(id)) return;
     if (!this.tints.has(id)) {
       if (!Object.values(classes).some(Boolean)) return;
       this.addTint(id);
@@ -322,20 +319,19 @@ export class Strip {
   }
 
   addTint(id) {
-    const { tints, x, y, width, height } = this.boxes.get(id);
+    const { template, layer, x, y, width, height } = this.tintSources.get(id);
     const svg = svgElement("svg", { viewBox: `${x} ${y} ${width} ${height}`, class: "tint" });
     const group = svgElement("g", { class: "page-margin", transform: this.margins });
-    const copy = this.elements.get(id).cloneNode(true);
-    copy.removeAttribute("id");
+    const copy = template.cloneNode(true);
     group.append(copy);
     svg.append(group);
     this.tints.set(id, { svg, copy });
     this.placeTint(id);
-    tints.append(svg);
+    layer.append(svg);
   }
 
   placeTint(id) {
-    const { x, y, width, height } = this.boxes.get(id);
+    const { x, y, width, height } = this.tintSources.get(id);
     const { style } = this.tints.get(id).svg;
     style.left = `${x * this.scale}px`;
     style.top = `${this.top + y * this.scale}px`;
